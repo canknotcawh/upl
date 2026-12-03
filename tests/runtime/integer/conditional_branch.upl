@@ -1,0 +1,8 @@
+begin
+    int a = 2147483647 + 1;
+    if (a < 0) then {
+        print(a);
+    } else {
+        print(0);
+    }
+end

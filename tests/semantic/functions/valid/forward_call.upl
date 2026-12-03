@@ -1,0 +1,6 @@
+begin
+    print(later(3));
+    int later(int n) {
+        return n * 2;
+    }
+end

@@ -1,0 +1,9 @@
+begin
+    int outer = 1;
+    if (true) then {
+        int inner;
+        inner = outer + 1;
+        print(inner);
+    }
+    print(outer);
+end

@@ -1,0 +1,7 @@
+begin
+    int i = 0;
+    do {
+        break;
+        i = i + 1;
+    } while (i < 3);
+end

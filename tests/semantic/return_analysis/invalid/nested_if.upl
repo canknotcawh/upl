@@ -1,0 +1,12 @@
+begin
+    print(mixed(1));
+    int mixed(int value) {
+        if (value > 0) then {
+            if (value > 1) then {
+                return 2;
+            }
+        } else {
+            return 0;
+        }
+    }
+end

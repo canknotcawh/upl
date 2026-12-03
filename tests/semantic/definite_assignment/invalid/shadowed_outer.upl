@@ -1,0 +1,8 @@
+begin
+    int x;
+    {
+        int x = 1;
+        print(x);
+    }
+    print(x);
+end

@@ -15,7 +15,8 @@ A small compiler for the UPL language in BTL01-2026. It contains a Flex lexer, a
 - C-style `for (init; condition; update) { ... }`
 - `print(expression);`
 - `//` and `/* ... */` comments
-- line-aware lexical, syntax and semantic diagnostics with stable codes (`L*`, `S*`, `E*`); parser recovery at semicolons
+- line-aware lexical, syntax and semantic diagnostics with stable codes (`L*`, `S*`, `E*`, `W*`); parser recovery at semicolons
+- definite assignment (`E13`), return-path checking (`E09`), and warnings for a shadowing declaration (`W01`) and an unreachable statement (`W03`)
 - a scoped symbol table with JVM slot assignment, and a type checker covering declarations, assignments, conditions, calls, returns and 32-bit literal ranges (`E01`-`E12`)
 - three-address code with temporaries and labels (`--tac`), and a Jasmin backend that writes `.j` and assembles `.class` (`-o DIR`, `--emit-j`)
 - constant folding over the TAC (`-O`): folds constant arithmetic and comparisons, and replaces a temporary that is defined once and always holds a constant with that constant
@@ -58,17 +59,19 @@ On Windows, use `upl.exe` in place of `./upl` if needed. The invalid example dem
 ## Command line
 
 ```sh
-./upl [--dump-sym] [--tac] [-O] [-o DIR] [--emit-j] [--help] [source.upl]
+./upl [--dump-sym] [--tac] [--dump-cfg] [-O] [-o DIR] [--emit-j] [--help] [source.upl]
 ```
 
 - `--dump-sym` prints the symbol table built by `semantic/`: each scope with its functions and variables, their types, JVM local slots, and declaration positions.
 - `--tac` prints the three-address code instead of the AST.
+- `--dump-cfg` prints the control-flow graph of that code as Graphviz DOT instead of the AST: one basic block per node, labelled with its quads and terminator, and an edge per successor labelled `true`, `false`, `goto` or `fallthrough`. Combine it with `--tac` to print both. A block no path reaches is drawn with `style=dashed`. Function bodies are not in the TAC yet (see `doc/CFG_DESIGN.md`), so the graph holds the program's main code.
 - `-O` folds constants in the TAC before it is printed or emitted. A folded constant temporary is replaced at its uses and the assignment that only defined it is removed; a temporary assigned inside `&&` or `||` is left alone because it is assigned twice.
 - `-o DIR` writes `DIR/<Name>.j` and assembles `DIR/<Name>.class`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directory is created if it does not exist.
 - `--emit-j` stops after writing the `.j` file and does not assemble it.
 
 ```sh
 ./upl --tac examples/valid.upl
+./upl --dump-cfg tests/cfg/if_else.upl | dot -Tsvg -o if_else.svg
 ./upl -o out examples/valid.upl
 java -cp out Valid
 javap -c -v out/Valid.class
@@ -98,6 +101,26 @@ pwsh -File tests/codegen/run-tests.ps1
 
 Both scripts exit with status 1 when a test fails. They need `tools/jasmin.jar` and the `upl` binary, and run from the repository root.
 
+`tests/semantic/` groups the checker cases by rule: `definite_assignment/`, `return_analysis/`, `scope/`, `functions/` and `integer/`. A case under an `invalid/` directory must be rejected.
+
+`tests/runtime/integer/` compiles each case twice, plain and with `-O`, runs both classes with `java`, and compares the output with `<name>.expected`; a case with `<name>.throws` must instead fail in both modes with that exception text:
+
+```sh
+sh tests/runtime/run-tests.sh
+```
+
+`tests/cfg/` holds programs with the DOT the dumper writes in `<name>.dot`, and one case that must be rejected because UPL has no `break` or `continue`. The runner also checks the DOT syntax (this machine has no Graphviz, so `tests/cfg/check_dot.py` parses the subset the dumper writes) and runs a C harness that exercises every validator rule, including an unreachable block and a graph with two functions:
+
+```sh
+sh tests/cfg/run-tests.sh
+```
+
+`make check` runs the five suites in order:
+
+```sh
+make check
+```
+
 `tests/opt/` holds constant-folding cases: `<name>.upl`, the program output in `<name>.expected`, the TAC before optimizing in `<name>.tac`, and the TAC after `-O` in `<name>.opt.tac`. Each case is compiled both ways, so the diff on `<name>.tac`/`<name>.opt.tac` also shows exactly what `-O` changed, and the program is run both ways to show its output does not change:
 
 ```sh
@@ -112,8 +135,10 @@ sh tests/opt/run-tests.sh
 - `main.c`: command line, parse result reporting, TAC and backend wiring
 - `diag/diag.c`: shared diagnostics with stable codes, counts, source line echo
 - `semantic/symbol.c`: scoped symbol table, per-method slot assignment, AST annotation
+- `semantic/flow.c`: definite assignment, return-path analysis and unreachable warnings
 - `include/tac.h`, `src/tac.c`: three-address code (`Operand`, `Quad`, `TacProgram`) and `--tac`
 - `include/opt.h`, `src/opt.c`: constant folding and constant-temporary replacement (`-O`)
+- `include/cfg.h`, `src/cfg.c`: control-flow graph over the TAC, its validator, and the DOT exporter (`--dump-cfg`)
 - `include/jasmin.h`, `src/jasmin.c`: Jasmin emitter and assembler call (`-o DIR`, `--emit-j`)
 - `examples/`: valid and invalid UPL programs
 - `samples/`: `valid` and `loops` as `.upl`, `.tac`, `.j` and `.class`
@@ -121,6 +146,8 @@ sh tests/opt/run-tests.sh
 - `tests/parser/`: accepted/rejected parser inputs and a PowerShell smoke-test script
 - `tests/codegen/`: end-to-end programs with expected output and two runners
 - `tests/opt/`: constant-folding cases with the TAC before and after `-O`
+- `tests/cfg/`: DOT goldens, a `break`/`continue` guard, a DOT syntax checker and the validator harness
+- `tests/runtime/`: integer programs whose output is compared between plain and `-O` runs
 - `tests/run_tests.py`: portable regression runner used by `make test`
 
 The assignment sheet does not define a concrete `for` syntax; this demo adopts the common C-style form shown above. The grammar also follows the assignment's sample by requiring braces around `if`, loop, and `for` bodies.

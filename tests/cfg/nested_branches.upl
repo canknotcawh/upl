@@ -1,0 +1,14 @@
+begin
+    int a = 1;
+    if (a > 0) then {
+        if (a < 2) then {
+            print(1);
+        } else {
+            print(2);
+        }
+    } else {
+        do {
+            print(3);
+        } while (a > 0);
+    }
+end

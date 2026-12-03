@@ -58,6 +58,12 @@ Sym *scope_define(Scope *scope, const char *name, SymKind kind, Type type, int l
     if (first != NULL) {
         diag_error(DIAG_SEMANTIC, line, col, "E02", "redeclaration of '%s'", name);
         diag_note(first->line, first->col, "previous declaration of '%s' is here", name);
+    } else if (scope->parent != NULL) {
+        Sym *outer = scope_lookup(scope->parent, name);
+        if (outer != NULL) {
+            diag_warning(line, col, "W01", "'%s' shadows the declaration at %d:%d",
+                          name, outer->line, outer->col);
+        }
     }
 
     sym = (Sym *)calloc(1, sizeof(*sym));

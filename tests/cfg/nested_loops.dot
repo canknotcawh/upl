@@ -1,0 +1,17 @@
+digraph upl {
+    node [shape=box, fontname="monospace", fontsize=10];
+    subgraph cluster_0 {
+        label="main";
+        f0b0 [label="B0:\l    i@0 = 0\l"];
+        f0b1 [label="B1:\lL0:\l    j@1 = 0\l"];
+        f0b2 [label="B2:\lL1:\l    t0 = j@1 < 2\l    ifFalse t0 goto L2\l"];
+        f0b3 [label="B3:\l    t1 = i@0 + j@1\l    print t1\l    t2 = j@1 + 1\l    j@1 = t2\l    goto L1\l"];
+        f0b4 [label="B4:\lL2:\l    t3 = i@0 + 1\l    i@0 = t3\l    t4 = i@0 < 2\l    if t4 goto L0\l"];
+        f0b0 -> f0b1 [label="fallthrough"];
+        f0b1 -> f0b2 [label="fallthrough"];
+        f0b2 -> f0b4 [label="false"];
+        f0b2 -> f0b3 [label="true"];
+        f0b3 -> f0b2 [label="goto"];
+        f0b4 -> f0b1 [label="true"];
+    }
+}

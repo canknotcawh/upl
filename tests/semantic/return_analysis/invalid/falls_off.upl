@@ -1,0 +1,6 @@
+begin
+    print(bad(1));
+    int bad(int value) {
+        print(value);
+    }
+end

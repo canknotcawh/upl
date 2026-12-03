@@ -1,0 +1,6 @@
+begin
+    print(one());
+    int one() {
+        return 1;
+    }
+end

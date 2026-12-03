@@ -1,6 +1,6 @@
 begin
-    int a;
-    bool b;
+    int a = 0;
+    bool b = false;
     int c = a + 7;
     print(a);
     print(b);

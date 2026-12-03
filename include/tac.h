@@ -49,6 +49,10 @@ typedef struct {
    program, or when memory runs out. */
 TacProgram *tac_generate(const Ast *root);
 void tac_print(const TacProgram *p, FILE *out);
+
+/* Render one quad as `tac_print` writes it, without the trailing newline. Pass
+   a NULL buffer to measure: returns the number of characters the text needs. */
+size_t tac_format_quad(const Quad *quad, char *buffer, size_t size);
 void tac_free(TacProgram *p);
 
 #endif

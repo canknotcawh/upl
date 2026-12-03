@@ -1,0 +1,5 @@
+begin
+    for (int index1 = 0; index1 < 3; index1 = index1 + 1) {
+        print(index1);
+    }
+end

@@ -8,6 +8,7 @@
 #endif
 
 #include "ast.h"
+#include "cfg.h"
 #include "diag.h"
 #include "jasmin.h"
 #include "opt.h"
@@ -22,7 +23,7 @@ extern Ast *ast_root;
 
 static void usage(const char *program) {
     fprintf(stderr,
-            "Usage: %s [--dump-sym] [--tac] [-O] [-o DIR] [--emit-j] [--help] [source.upl]\n",
+            "Usage: %s [--dump-sym] [--tac] [--dump-cfg] [-O] [-o DIR] [--emit-j] [--help] [source.upl]\n",
             program);
 }
 
@@ -64,6 +65,7 @@ int main(int argc, char **argv) {
     const char *out_dir = NULL;
     int dump_sym = 0;
     int dump_tac = 0;
+    int dump_cfg = 0;
     int optimize = 0;
     int only_j = 0;
     TacProgram *tac = NULL;
@@ -75,6 +77,8 @@ int main(int argc, char **argv) {
             dump_sym = 1;
         } else if (strcmp(argv[i], "--tac") == 0) {
             dump_tac = 1;
+        } else if (strcmp(argv[i], "--dump-cfg") == 0) {
+            dump_cfg = 1;
         } else if (strcmp(argv[i], "-O") == 0) {
             optimize = 1;
         } else if (strcmp(argv[i], "-o") == 0) {
@@ -133,7 +137,7 @@ int main(int argc, char **argv) {
     tac = tac_generate(ast_root);
     if (optimize && tac != NULL) tac_optimize(tac);
 
-    if (!dump_tac && out_dir == NULL) {
+    if (!dump_tac && !dump_cfg && out_dir == NULL) {
         puts("Parse successful. AST:");
         ast_print(ast_root, 0);
     }
@@ -141,6 +145,29 @@ int main(int argc, char **argv) {
     if (dump_tac) tac_print(tac, stdout);
 
     result = 0;
+    if (dump_cfg && tac != NULL) {
+        Cfg *cfg = cfg_build(tac, "main");
+        char message[256];
+        int valid = cfg != NULL && cfg_validate(cfg, message, sizeof(message));
+
+        if (!valid) {
+            fprintf(stderr, "upl: internal error [C01]: %s\n",
+                    cfg != NULL && message[0] != '\0' ? message
+                                                     : "cannot build the control-flow graph");
+            result = 2;
+        } else if (cfg_dump_dot(cfg, stdout) != 0) {
+            result = 2;
+        }
+        cfg_free(cfg);
+        if (result != 0) {
+            tac_free(tac);
+            ast_free(ast_root);
+            symbol_reset();
+            if (path != NULL) fclose(yyin);
+            return result;
+        }
+    }
+
     if (out_dir != NULL) result = emit_program(tac, path, out_dir, only_j);
 
     tac_free(tac);

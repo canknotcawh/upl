@@ -1,6 +1,7 @@
 #include "sema.h"
 
 #include "diag.h"
+#include "flow.h"
 #include "symbol.h"
 #include "type.h"
 
@@ -41,8 +42,13 @@ static Type check_call(Ast *expr, Scope *scope) {
     int index = 0;
 
     if (sym == NULL || sym->kind != SYM_FUNC) {
-        diag_error(DIAG_SEMANTIC, expr->line, expr->col, "E05",
-                   "undeclared function '%s'", expr->text);
+        if (sym == NULL) {
+            diag_error(DIAG_SEMANTIC, expr->line, expr->col, "E05",
+                       "undeclared function '%s'", expr->text);
+        } else {
+            diag_error(DIAG_SEMANTIC, expr->line, expr->col, "E05",
+                       "'%s' is a variable, not a function", expr->text);
+        }
         for (arg = expr->left; arg != NULL; arg = arg->next) (void)check_expr(arg, scope);
         return TY_ERROR;
     }
@@ -55,7 +61,9 @@ static Type check_call(Ast *expr, Scope *scope) {
     for (arg = expr->left; arg != NULL; arg = arg->next) {
         Type type = check_expr(arg, scope);
         if (param != NULL) {
-            if (type != TY_ERROR && type != param->type) {
+            /* A different arity is already E06; reporting a type mismatch for
+               each shifted argument would only repeat it. */
+            if (given == arity && type != TY_ERROR && type != param->type) {
                 diag_error(DIAG_SEMANTIC, arg->line, arg->col, "E07",
                            "argument %d of '%s' expects %s, got %s",
                            index + 1, sym->name, type_name(param->type), type_name(type));
@@ -104,6 +112,12 @@ static Type check_expr(Ast *expr, Scope *scope) {
     }
 
     case AST_UNARY: {
+        /* INT_MIN has no literal of its own: `-2147483648` is unary minus on a
+           literal one past INT_MAX, so only this pair is allowed past E12. */
+        if (expr->text != NULL && strcmp(expr->text, "-") == 0 && expr->left != NULL &&
+            expr->left->kind == AST_INTEGER && expr->left->integer == 2147483648L) {
+            return TY_INT;
+        }
         Type operand = check_expr(expr->left, scope);
         Type result;
         if (operand == TY_ERROR) return TY_ERROR;
@@ -137,29 +151,8 @@ static Type check_expr(Ast *expr, Scope *scope) {
     }
 }
 
-static int ends_with_return(const Ast *node) {
-    const Ast *last;
-
-    if (node == NULL) return 0;
-    switch (node->kind) {
-    case AST_RETURN:
-        return 1;
-    case AST_BLOCK:
-        last = node->left;
-        if (last == NULL) return 0;
-        while (last->next != NULL) last = last->next;
-        return ends_with_return(last);
-    case AST_IF:
-        if (node->right == NULL) return 0;
-        return ends_with_return(node->middle) && ends_with_return(node->right);
-    default:
-        return 0;
-    }
-}
-
 static void check_function(Ast *func) {
     Ast *body = func->right;
-    Ast *last = NULL;
     Type saved_return = current_return;
     int saved_in_function = in_function;
     Scope *scope = func->scope ? func->scope : symbol_global();
@@ -174,9 +167,9 @@ static void check_function(Ast *func) {
 
     if (body != NULL && body->kind == AST_BLOCK) {
         check_items(body->left, scope);
-        for (last = body->left; last != NULL && last->next != NULL; last = last->next) {
-        }
-        if (last == NULL || !ends_with_return(last)) {
+        /* E09 follows the control flow: a function returns when every reachable
+           path ends in a return, so dead code after a return is accepted. */
+        if (!flow_always_returns(body)) {
             diag_error(DIAG_SEMANTIC, line, col, "E09",
                        "function '%s' does not end with a return statement", name);
         }
@@ -293,4 +286,15 @@ void sema_check(Ast *program) {
         if (item->kind == AST_FUNC) check_function(item);
         else check_item(item, symbol_global());
     }
+
+    /* Definite assignment and unreachable-code warnings run last, on programs
+       that type-check, so a broken program does not collect cascades. */
+    if (diag_has_errors()) return;
+    for (item = program->left; item != NULL; item = item->next) {
+        if (item->kind == AST_FUNC && item->right != NULL &&
+            item->right->kind == AST_BLOCK) {
+            flow_check_body(item->right->left, item->middle);
+        }
+    }
+    flow_check_body(program->left, NULL);
 }

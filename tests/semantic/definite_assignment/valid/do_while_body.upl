@@ -1,0 +1,7 @@
+begin
+    int x;
+    do {
+        x = 1;
+    } while (false);
+    print(x);
+end

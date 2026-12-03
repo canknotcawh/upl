@@ -1,0 +1,7 @@
+digraph upl {
+    node [shape=box, fontname="monospace", fontsize=10];
+    subgraph cluster_0 {
+        label="main";
+        f0b0 [label="B0:\l    t0 = call one, 0\l    a@0 = t0\l    print a@0\l"];
+    }
+}

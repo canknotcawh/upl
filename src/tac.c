@@ -2,6 +2,7 @@
 
 #include "symbol.h"
 
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -145,6 +146,12 @@ static Operand gen_expr(Gen *gen, const Ast *expr) {
         return var_operand(expr->sym);
 
     case AST_UNARY: {
+        /* `-2147483648` is folded here so the backend emits `ldc -2147483648`
+           instead of a constant one past INT_MAX. */
+        if (expr->text != NULL && strcmp(expr->text, "-") == 0 && expr->left != NULL &&
+            expr->left->kind == AST_INTEGER && expr->left->integer == 2147483648L) {
+            return const_operand(-2147483647L - 1L, TY_INT);
+        }
         Operand value = gen_expr(gen, expr->left);
         Type type = type_of_unary(expr->text, value.type);
         Operand result = new_temp(gen, type == TY_ERROR ? TY_INT : type);
@@ -191,15 +198,15 @@ static void gen_items(Gen *gen, const Ast *list) {
     for (item = list; item != NULL; item = item->next) gen_item(gen, item);
 }
 
+/* A declaration without an initializer stores nothing: reading the variable
+   before an assignment is reported by the definite-assignment check. */
 static void gen_decl(Gen *gen, const Ast *item) {
-    Operand target = var_operand((item->left != NULL) ? item->left->sym : NULL);
+    Operand target;
     Operand value;
 
-    if (item->middle != NULL) {
-        value = gen_expr(gen, item->middle);
-    } else {
-        value = const_operand(0, target.type);
-    }
+    if (item->middle == NULL) return;
+    target = var_operand((item->left != NULL) ? item->left->sym : NULL);
+    value = gen_expr(gen, item->middle);
     emit(gen, ASSIGN, value, none_operand(), target);
 }
 
@@ -335,87 +342,136 @@ static const char *op_text(TacOp op) {
     }
 }
 
-static void print_operand(FILE *out, Operand operand) {
+
+
+/* Where formatted quad text goes: a file, or a buffer that is also measured
+   when it is NULL. One switch writes both `tac_print` and `tac_format_quad`. */
+typedef struct {
+    FILE *out;
+    char *buffer;
+    size_t size;
+    size_t used;
+} Text;
+
+static void put(Text *text, const char *format, ...) {
+    va_list args;
+    int written;
+
+    va_start(args, format);
+    if (text->out != NULL) {
+        vfprintf(text->out, format, args);
+    } else if (text->buffer != NULL && text->used < text->size) {
+        written = vsnprintf(text->buffer + text->used, text->size - text->used, format, args);
+        if (written > 0) text->used += (size_t)written;
+    } else {
+        written = vsnprintf(NULL, 0, format, args);
+        if (written > 0) text->used += (size_t)written;
+    }
+    va_end(args);
+}
+
+static void put_operand(Text *text, Operand operand) {
     switch (operand.kind) {
     case OP_VAR:
-        fprintf(out, "%s@%d", operand.name != NULL ? operand.name : "?", operand.id);
+        put(text, "%s@%d", operand.name != NULL ? operand.name : "?", operand.id);
         break;
     case OP_TEMP:
-        fprintf(out, "t%d", operand.id);
+        put(text, "t%d", operand.id);
         break;
     case OP_CONST:
-        fprintf(out, "%ld", operand.value);
+        put(text, "%ld", operand.value);
         break;
     case OP_LABEL:
-        fprintf(out, "L%d", operand.id);
+        put(text, "L%d", operand.id);
         break;
     default:
-        fputs("_", out);
+        put(text, "_");
         break;
     }
 }
 
-static void print_quad(FILE *out, const Quad *quad) {
+/* Written without a trailing newline, so a caller decides how lines end. */
+static void write_quad(Text *text, const Quad *quad) {
     switch (quad->op) {
     case ASSIGN:
-        fputs("    ", out);
-        print_operand(out, quad->result);
-        fputs(" = ", out);
-        print_operand(out, quad->arg1);
-        fputs("\n", out);
+        put(text, "    ");
+        put_operand(text, quad->result);
+        put(text, " = ");
+        put_operand(text, quad->arg1);
         break;
     case LABEL:
-        print_operand(out, quad->result);
-        fputs(":\n", out);
+        put_operand(text, quad->result);
+        put(text, ":");
         break;
     case GOTO:
-        fputs("    goto ", out);
-        print_operand(out, quad->result);
-        fputs("\n", out);
+        put(text, "    goto ");
+        put_operand(text, quad->result);
         break;
     case IF_TRUE:
-        fputs("    if ", out);
-        print_operand(out, quad->arg1);
-        fputs(" goto ", out);
-        print_operand(out, quad->result);
-        fputs("\n", out);
+        put(text, "    if ");
+        put_operand(text, quad->arg1);
+        put(text, " goto ");
+        put_operand(text, quad->result);
         break;
     case IF_FALSE:
-        fputs("    ifFalse ", out);
-        print_operand(out, quad->arg1);
-        fputs(" goto ", out);
-        print_operand(out, quad->result);
-        fputs("\n", out);
+        put(text, "    ifFalse ");
+        put_operand(text, quad->arg1);
+        put(text, " goto ");
+        put_operand(text, quad->result);
         break;
     case PRINT:
-        fputs("    print ", out);
-        print_operand(out, quad->arg1);
-        fputs("\n", out);
+        put(text, "    print ");
+        put_operand(text, quad->arg1);
         break;
     case PARAM:
-        fputs("    param ", out);
-        print_operand(out, quad->arg1);
-        fputs("\n", out);
+        put(text, "    param ");
+        put_operand(text, quad->arg1);
         break;
     case CALL:
-        fputs("    ", out);
-        print_operand(out, quad->result);
-        fputs(" = call ", out);
-        fputs(quad->arg1.name != NULL ? quad->arg1.name : "?", out);
-        fprintf(out, ", %ld\n", quad->arg2.value);
+        put(text, "    ");
+        put_operand(text, quad->result);
+        put(text, " = call ");
+        put(text, "%s", quad->arg1.name != NULL ? quad->arg1.name : "?");
+        put(text, ", %ld", quad->arg2.value);
         break;
     default:
-        fputs("    ", out);
-        print_operand(out, quad->result);
-        fputs(" = ", out);
-        print_operand(out, quad->arg1);
-        fputc(' ', out);
-        fputs(op_text(quad->op), out);
-        fputc(' ', out);
-        print_operand(out, quad->arg2);
-        fputc('\n', out);
+        put(text, "    ");
+        put_operand(text, quad->result);
+        put(text, " = ");
+        put_operand(text, quad->arg1);
+        put(text, " ");
+        put(text, "%s", op_text(quad->op));
+        put(text, " ");
+        put_operand(text, quad->arg2);
         break;
     }
+}
+
+size_t tac_format_quad(const Quad *quad, char *buffer, size_t size) {
+    Text text;
+
+    if (quad == NULL) {
+        if (buffer != NULL && size > 0) buffer[0] = '\0';
+        return 0;
+    }
+    text.out = NULL;
+    text.buffer = buffer;
+    text.size = size;
+    text.used = 0;
+    write_quad(&text, quad);
+    if (buffer != NULL && size > 0) buffer[text.used < size ? text.used : size - 1] = '\0';
+    return text.used;
+}
+
+static void print_quad(FILE *out, const Quad *quad) {
+    Text text;
+
+    text.out = out;
+    text.buffer = NULL;
+    text.size = 0;
+    text.used = 0;
+    write_quad(&text, quad);
+    fputc('\n', out);
 }
 
 void tac_print(const TacProgram *p, FILE *out) {

@@ -1,0 +1,6 @@
+begin
+    int f(int a, bool b) {
+        return a;
+    }
+    print(f(1, 2));
+end

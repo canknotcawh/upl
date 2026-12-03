@@ -1,0 +1,7 @@
+begin
+    int x;
+    for (int index1 = 0; index1 < 2; index1 = index1 + 1) {
+        x = 1;
+    }
+    print(x);
+end

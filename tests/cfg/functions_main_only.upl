@@ -1,0 +1,7 @@
+begin
+    int one() {
+        return 1;
+    }
+    int a = one();
+    print(a);
+end

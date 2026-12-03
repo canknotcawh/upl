@@ -1,0 +1,4 @@
+begin
+    int x = x + 1;
+    print(x);
+end

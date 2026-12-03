@@ -1,0 +1,10 @@
+begin
+    print(sign(1));
+    int sign(int value) {
+        if (value < 0) then {
+            return 0 - 1;
+        } else {
+            return 1;
+        }
+    }
+end

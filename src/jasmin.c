@@ -369,6 +369,8 @@ static void reset(Emit *gen, const TacProgram *program, const char *class_name, 
     gen->next_slot = 1;
 }
 
+/* Free every map and the pending-argument list, and clear the counters that a
+   new pass over the same program has to start from zero. */
 static void release(Emit *gen) {
     free(gen->var_slots);
     free(gen->temp_slots);
@@ -382,6 +384,25 @@ static void release(Emit *gen) {
     gen->tac_label_depths = NULL;
     gen->true_depths = NULL;
     gen->end_depths = NULL;
+    gen->var_capacity = 0;
+    gen->temp_capacity = 0;
+    gen->pending_count = 0;
+    gen->pending_capacity = 0;
+    gen->tac_label_capacity = 0;
+    gen->true_capacity = 0;
+    gen->end_capacity = 0;
+    gen->depth = 0;
+    gen->max_depth = 0;
+    gen->comparison_count = 0;
+    gen->next_slot = 1;
+}
+
+/* Begin the emitting pass over the same program, freeing what the measuring
+   pass allocated so `-o` does not leak one set of maps per run. */
+static void restart(Emit *gen, const TacProgram *program, FILE *out) {
+    release(gen);
+    gen->program = program;
+    gen->out = out;
 }
 
 /* Class name from the source file: basename without its extension, every
@@ -444,7 +465,7 @@ int jasmin_emit(const TacProgram *p, const char *class_name, FILE *out) {
     fprintf(out, "    .limit stack %d\n", gen.max_depth > 0 ? gen.max_depth : 1);
     fprintf(out, "    .limit locals %d\n", gen.next_slot > 0 ? gen.next_slot : 1);
 
-    reset(&gen, p, name, out);
+    restart(&gen, p, out);
     generate(&gen);
     fputs("    return\n.end method\n", out);
     status = gen.failed ? 1 : 0;

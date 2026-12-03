@@ -1,0 +1,6 @@
+begin
+    int pair(int a, int a) {
+        return a;
+    }
+    print(pair(1, 2));
+end

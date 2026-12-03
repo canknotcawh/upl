@@ -1,0 +1,9 @@
+begin
+    int a = 1;
+    if (a > 0) then {
+        print(1);
+    } else {
+        print(2);
+    }
+    print(3);
+end

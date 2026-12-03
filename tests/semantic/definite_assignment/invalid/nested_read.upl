@@ -1,0 +1,6 @@
+begin
+    int x;
+    if (true) then {
+        print(x + 1);
+    }
+end

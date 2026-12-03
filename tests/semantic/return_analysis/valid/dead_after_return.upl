@@ -1,0 +1,7 @@
+begin
+    print(dead());
+    int dead() {
+        return 1;
+        print(2);
+    }
+end

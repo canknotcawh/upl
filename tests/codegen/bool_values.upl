@@ -1,6 +1,6 @@
 begin
     bool yes = true;
-    bool no;
+    bool no = false;
     print(yes);
     print(no);
     print(false);

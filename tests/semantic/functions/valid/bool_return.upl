@@ -1,0 +1,6 @@
+begin
+    print(isSmall(2));
+    bool isSmall(int value) {
+        return value < 5;
+    }
+end

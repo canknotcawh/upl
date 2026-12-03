@@ -1,0 +1,7 @@
+begin
+    int x;
+    if (true) then {
+        x = 1;
+    }
+    print(x);
+end

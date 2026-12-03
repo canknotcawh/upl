@@ -1,0 +1,8 @@
+begin
+    print(loop());
+    int loop() {
+        do {
+            return 1;
+        } while (false);
+    }
+end

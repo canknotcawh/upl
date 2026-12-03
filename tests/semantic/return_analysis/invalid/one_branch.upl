@@ -1,0 +1,8 @@
+begin
+    print(half(1));
+    int half(int value) {
+        if (value > 0) then {
+            return 1;
+        }
+    }
+end
