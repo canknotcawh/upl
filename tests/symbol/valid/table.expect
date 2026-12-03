@@ -1,0 +1,13 @@
+Parse successful
+re:scope program \(depth 0\)
+re:func scale : int\(int value, int factor\) \[2:9\]
+re:var x : int slot 0 \[6:9\]
+re:scope block \(depth 1\)
+re:var y : int slot 1 \[8:13\]
+re:scope for \(depth 1\)
+re:var index1 : int slot 2 \[11:14\]
+re:scope block \(depth 2\)
+re:var total : int slot 3 \[12:13\]
+re:scope function scale \(depth 1\)
+re:var value : int slot 0 \[2:19\]
+re:var factor : int slot 1 \[2:30\]

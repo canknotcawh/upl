@@ -1,0 +1,2 @@
+:2:11: error [E01]: undeclared identifier 'missing'
+re:Parse failed: 0 lexical error\(s\), 0 syntax error\(s\), 1 semantic error\(s\)

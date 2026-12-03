@@ -1,0 +1,9 @@
+begin
+    bool more = true;
+    int n = 0;
+    do {
+        n = n + 1;
+        more = n < 2;
+    } while (more);
+    print(n);
+end

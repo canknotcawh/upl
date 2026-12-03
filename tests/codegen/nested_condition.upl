@@ -1,0 +1,8 @@
+begin
+    int x = 3;
+    if ((x > 1 && x < 5) || x == 9) then {
+        print(1);
+    } else {
+        print(2);
+    }
+end

@@ -1,0 +1,2 @@
+:3:16: error [E08]: function returns int, but this return gives bool
+re:Parse failed: 0 lexical error\(s\), 0 syntax error\(s\), 1 semantic error\(s\)

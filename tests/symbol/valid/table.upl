@@ -1,0 +1,16 @@
+begin
+    int scale(int value, int factor) {
+        return value * factor;
+    }
+
+    int x = 1;
+    if (true) then {
+        int y = x + 1;
+        print(y);
+    }
+    for (int index1 = 0; index1 < 3; index1 = index1 + 1) {
+        int total = index1;
+        print(total);
+    }
+    print(scale(x, 2));
+end

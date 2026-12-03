@@ -1,0 +1,2 @@
+:2:9: error [E04]: if condition must be bool, got int
+re:Parse failed: 0 lexical error\(s\), 0 syntax error\(s\), 1 semantic error\(s\)

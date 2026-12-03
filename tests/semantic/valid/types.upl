@@ -1,0 +1,21 @@
+begin
+    int add(int a, int b) {
+        return a + b;
+    }
+
+    bool positive(int value) {
+        if (value > 0) then {
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    int x = add(2, 3);
+    bool ok = positive(x);
+    if (ok && x == 5) then {
+        print(x);
+    } else {
+        print(-x);
+    }
+end

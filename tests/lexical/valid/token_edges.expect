@@ -1,0 +1,13 @@
+Parse successful
+Identifier (true2)
+Binary (/)
+Binary (-)
+Binary (%)
+Binary (!=)
+Binary (<=)
+Binary (>=)
+Binary (&&)
+Binary (||)
+Unary (!)
+Unary (-)
+BoolLiteral (false)

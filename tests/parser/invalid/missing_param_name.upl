@@ -1,0 +1,5 @@
+begin
+    int f(int) {
+        return 0;
+    }
+end

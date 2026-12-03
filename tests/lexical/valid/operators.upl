@@ -1,0 +1,23 @@
+begin
+    int a = 10;
+    int b = 3;
+    int difference = a - b;
+    int quotient = a / b;
+    int remainder = a % b;
+    bool yes = true;
+    bool no = false;
+    bool less = a < b;
+    bool lessEqual = a <= b;
+    bool greater = a > b;
+    bool greaterEqual = a >= b;
+    bool same = a == b;
+    bool different = a != b;
+    bool both = yes && no;
+    bool either = yes || no;
+    bool negated = !yes;
+    int signed1 = -a + b * 2 % 3;
+    print(difference);
+    print(quotient);
+    print(remainder);
+    print(signed1);
+end

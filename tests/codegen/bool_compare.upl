@@ -1,0 +1,7 @@
+begin
+    bool a = 1 < 2;
+    bool b = 2 < 1;
+    print(a == a);
+    print(a != b);
+    print((1 < 2) == (2 < 3));
+end

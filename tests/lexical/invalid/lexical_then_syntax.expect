@@ -1,0 +1,4 @@
+:2:15: error [L01]: unexpected character '@'
+!2:15: error [S
+re::4:1: error \[S02\]
+re:Parse failed: 1 lexical error\(s\), 1 syntax error\(s\), 0 semantic error\(s\)

@@ -1,0 +1,21 @@
+begin
+    int fib(int n) {
+        if (n < 2) then {
+            return n;
+        } else {
+            return fib(n - 1) + fib(n - 2);
+        }
+    }
+
+    int add(int a, int b) {
+        return a + b;
+    }
+
+    bool isSmall(int value) {
+        return value < 5;
+    }
+
+    print(fib(10));
+    print(add(2, 3));
+    print(isSmall(4));
+end

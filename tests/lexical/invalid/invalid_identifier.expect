@@ -1,0 +1,3 @@
+:2:9: error [L02]: identifier 'a1b' has digits before trailing letters
+!2:9: error [S
+re:Parse failed: 1 lexical error\(s\), 0 syntax error\(s\), 0 semantic error\(s\)

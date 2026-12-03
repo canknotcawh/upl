@@ -1,0 +1,29 @@
+Parse successful. AST:
+Program (UPL) [1:1]
+  left:
+    Declaration (int) [2:5]
+      left:
+        Identifier (total) [2:9]
+      middle:
+        Binary (+) [2:17]
+          left:
+            Integer (1) [2:17]
+          middle:
+            Binary (*) [2:21]
+              left:
+                Integer (2) [2:21]
+              middle:
+                Integer (3) [2:25]
+    Declaration (int) [3:5]
+      left:
+        Identifier (grouped) [3:9]
+      middle:
+        Binary (*) [3:19]
+          left:
+            Binary (+) [3:20]
+              left:
+                Integer (1) [3:20]
+              middle:
+                Integer (2) [3:24]
+          middle:
+            Integer (3) [3:29]

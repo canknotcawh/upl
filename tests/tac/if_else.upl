@@ -1,0 +1,8 @@
+begin
+    int x = 5;
+    if (x > 3) then {
+        print(x);
+    } else {
+        print(0);
+    }
+end

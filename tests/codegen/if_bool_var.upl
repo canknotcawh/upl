@@ -1,0 +1,14 @@
+begin
+    bool b = false;
+    if (!b) then {
+        print(1);
+    } else {
+        print(2);
+    }
+    b = b || true;
+    if (b) then {
+        print(3);
+    } else {
+        print(4);
+    }
+end

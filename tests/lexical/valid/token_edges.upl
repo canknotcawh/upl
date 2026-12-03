@@ -1,0 +1,9 @@
+begin
+    int true2 = 1;
+    int a = 8 / 2; // a single slash divides; a double slash comments
+    int b = 8 - 2 - 1;
+    bool c = !(a != b);
+    bool d = a <= b && b >= 1 || false;
+    int e = -(-a) % 3;
+    print(a + b * e - true2);
+end

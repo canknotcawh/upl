@@ -1,0 +1,3 @@
+:2:5: error [L04]: unterminated block comment
+!2:5: error [S
+re:Parse failed: 1 lexical error\(s\), 0 syntax error\(s\), 0 semantic error\(s\)

@@ -1,0 +1,12 @@
+begin
+    int x = 1;
+    {
+        int x = 2;
+        print(x);
+    }
+    print(x);
+    for (int x = 3; x < 4; x = x + 1) {
+        print(x);
+    }
+    print(x);
+end

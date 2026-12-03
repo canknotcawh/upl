@@ -1,0 +1,2 @@
+:2:9: error [E09]: function 'f' does not end with a return statement
+re:Parse failed: 0 lexical error\(s\), 0 syntax error\(s\), 1 semantic error\(s\)

@@ -1,0 +1,8 @@
+begin
+    bool yes = true;
+    bool no;
+    print(yes);
+    print(no);
+    print(false);
+    print(yes == no);
+end

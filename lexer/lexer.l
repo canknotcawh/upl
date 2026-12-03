@@ -1,4 +1,4 @@
-%option noyywrap yylineno
+%option noyywrap noinput nounput yylineno
 %x COMMENT
 %{
 #include <errno.h>
@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include "parser.tab.h"
 #include "ast.h"
+#include "diag.h"
 
-int lexical_error_count = 0;
 static int comment_start_line = 1;
 static int comment_start_column = 1;
 static int scan_line = 1;
@@ -44,12 +44,26 @@ INVALID_ID  {LETTER}+[0-9]+{LETTER}[A-Za-z0-9]*
 "while"         return WHILE;
 "for"           return FOR;
 "print"         return PRINT;
+"return"        return RETURN;
+"true"          return TRUE;
+"false"         return FALSE;
 
 "=="            return EQ;
+"!="            return NE;
 ">="            return GE;
+"<="            return LE;
+"&&"            return ANDAND;
+"||"            return OROR;
 ">"             return GT;
+"<"             return LT;
+"!"             return NOT;
+"-"             return MINUS;
+"/"             return SLASH;
+"%"             return PERCENT;
 
-{INVALID_ID}     { fprintf(stderr, "Lexical error at %d:%d: identifier '%s' has digits before trailing letters.\n", yylloc.first_line, yylloc.first_column, yytext); ++lexical_error_count; return INVALID; }
+{INVALID_ID}     { diag_error(DIAG_LEXICAL, yylloc.first_line, yylloc.first_column, "L02",
+                               "identifier '%s' has digits before trailing letters", yytext);
+                   return INVALID; }
 {VALID_ID}       { yylval.text = ast_strdup(yytext); return IDENTIFIER; }
 [0-9]+           {
                     char *end;
@@ -57,9 +71,9 @@ INVALID_ID  {LETTER}+[0-9]+{LETTER}[A-Za-z0-9]*
                     errno = 0;
                     value = strtol(yytext, &end, 10);
                     if (errno == ERANGE || end == yytext || *end != '\0') {
-                        fprintf(stderr, "Lexical error at %d:%d: integer literal '%s' is outside the supported range (0..%ld).\n",
-                                yylloc.first_line, yylloc.first_column, yytext, LONG_MAX);
-                        ++lexical_error_count;
+                        diag_error(DIAG_LEXICAL, yylloc.first_line, yylloc.first_column, "L03",
+                                   "integer literal '%s' is outside the supported range (0..%ld)",
+                                   yytext, LONG_MAX);
                         return INVALID;
                     }
                     yylval.integer = value;
@@ -72,16 +86,16 @@ INVALID_ID  {LETTER}+[0-9]+{LETTER}[A-Za-z0-9]*
 <COMMENT>\n      { /* yylineno is updated by Flex */ }
 <COMMENT>.       { /* ignore comment contents */ }
 <COMMENT><<EOF>> {
-                    yylloc.first_line = yylloc.last_line = comment_start_line;
-                    yylloc.first_column = yylloc.last_column = comment_start_column;
-                    fprintf(stderr, "Lexical error at %d:%d: unterminated block comment.\n", comment_start_line, comment_start_column);
-                    ++lexical_error_count;
+                    diag_error(DIAG_LEXICAL, comment_start_line, comment_start_column, "L04",
+                               "unterminated block comment");
                     BEGIN(INITIAL);
                     return INVALID;
                  }
 
 [ \t\r\n]+     { /* whitespace */ }
-[{}();=+*]       { return yytext[0]; }
-.                { fprintf(stderr, "Lexical error at %d:%d: unexpected character '%s'.\n", yylloc.first_line, yylloc.first_column, yytext); ++lexical_error_count; return INVALID; }
+[{}();=+*,]       { return yytext[0]; }
+.                { diag_error(DIAG_LEXICAL, yylloc.first_line, yylloc.first_column, "L01",
+                               "unexpected character '%s'", yytext);
+                   return INVALID; }
 
 %%

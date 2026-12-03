@@ -1,0 +1,2 @@
+:6:11: error [E06]: function 'add' expects 2 argument(s), got 1
+re:Parse failed: 0 lexical error\(s\), 0 syntax error\(s\), 1 semantic error\(s\)

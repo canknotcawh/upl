@@ -1,0 +1,7 @@
+begin
+    int f() {
+        return true;
+    }
+
+    print(f());
+end

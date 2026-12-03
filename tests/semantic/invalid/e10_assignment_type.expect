@@ -1,0 +1,2 @@
+:3:5: error [E10]: cannot assign 'bool' to int variable 'x'
+re:Parse failed: 0 lexical error\(s\), 0 syntax error\(s\), 1 semantic error\(s\)

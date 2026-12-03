@@ -1,0 +1,13 @@
+Parse successful
+Function (int)
+Param (int)
+Function (bool)
+Identifier (fib)
+Identifier (add)
+Identifier (isSmall)
+Call (fib)
+Call (add)
+Call (isSmall)
+Return
+Binary (+)
+Binary (<)

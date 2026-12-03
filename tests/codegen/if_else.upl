@@ -1,0 +1,15 @@
+begin
+    int x = 5;
+    if (x > 3) then {
+        print(1);
+    } else {
+        print(2);
+    }
+    if (x > 9) then {
+        print(3);
+    } else {
+        if (x == 5) then {
+            print(4);
+        }
+    }
+end

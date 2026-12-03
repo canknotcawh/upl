@@ -1,0 +1,10 @@
+begin
+    bool t = true;
+    bool f = false;
+    print(t && t);
+    print(t && f);
+    print(f || t);
+    print(f || f);
+    print(!t);
+    print(!f);
+end

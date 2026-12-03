@@ -1,0 +1,4 @@
+begin
+    int x = 1 @ 2;
+    int y = 3
+end

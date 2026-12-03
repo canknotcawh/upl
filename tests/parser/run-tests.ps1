@@ -33,7 +33,7 @@ foreach ($case in $cases) {
             $passed = $passed -and ($output -match $pattern)
         }
     } else {
-        $syntaxLines = [regex]::Matches($output, 'Syntax error at (\d+):(\d+):')
+        $syntaxLines = [regex]::Matches($output, ':(\d+):(\d+): error \[S\d+\]')
         $passed = ($exitCode -ne 0) -and ($syntaxLines.Count -ge 1) -and ($output -match 'Parse failed:')
         if ($case.Multiple) {
             $distinctLines = @($syntaxLines | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)

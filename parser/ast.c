@@ -13,20 +13,29 @@ char *ast_strdup(const char *s) {
     return copy;
 }
 
-Ast *ast_make(AstKind kind, const char *text, Ast *left, Ast *middle, Ast *right) {
+Ast *ast_make(AstKind kind, const char *text, int line, int col,
+              Ast *left, Ast *middle, Ast *right) {
     Ast *node = (Ast *)calloc(1, sizeof(*node));
     if (node == NULL) return NULL;
     node->kind = kind;
     node->text = ast_strdup(text);
+    node->line = line;
+    node->col = col;
     node->left = left;
     node->middle = middle;
     node->right = right;
     return node;
 }
 
-Ast *ast_integer(long value) {
-    Ast *node = ast_make(AST_INTEGER, NULL, NULL, NULL, NULL);
+Ast *ast_integer(long value, int line, int col) {
+    Ast *node = ast_make(AST_INTEGER, NULL, line, col, NULL, NULL, NULL);
     if (node != NULL) node->integer = value;
+    return node;
+}
+
+Ast *ast_bool(int value, int line, int col) {
+    Ast *node = ast_make(AST_BOOL_LITERAL, value ? "true" : "false", line, col, NULL, NULL, NULL);
+    if (node != NULL) node->integer = value ? 1 : 0;
     return node;
 }
 
@@ -43,7 +52,8 @@ Ast *ast_append(Ast *list, Ast *item) {
 const char *ast_kind_name(AstKind kind) {
     static const char *names[] = {
         "Program", "Block", "Declaration", "Assignment", "If", "DoWhile",
-        "For", "ForTail", "Print", "Binary", "Identifier", "Integer"
+        "For", "ForTail", "Print", "Binary", "Identifier", "Integer",
+        "Unary", "BoolLiteral", "Function", "Param", "Call", "Return"
     };
     if ((unsigned)kind >= sizeof(names) / sizeof(names[0])) return "Unknown";
     return names[kind];
@@ -60,6 +70,7 @@ void ast_print(const Ast *node, int depth) {
         printf("%s", ast_kind_name(node->kind));
         if (node->text != NULL) printf(" (%s)", node->text);
         if (node->kind == AST_INTEGER) printf(" (%ld)", node->integer);
+        if (node->line > 0) printf(" [%d:%d]", node->line, node->col);
         putchar('\n');
         if (node->left != NULL) {
             print_indent(depth + 1); puts("left:");

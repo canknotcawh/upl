@@ -14,6 +14,10 @@ These inputs check syntax acceptance, AST construction, precedence, nested state
 | `invalid/missing_operand.upl` | Reject; syntax diagnostic points to line 2; parser should continue to the next item | Incomplete expression and recovery at `;` |
 | `invalid/missing_then.upl` | Reject; syntax diagnostic points to line 2 | Required `then` keyword |
 | `invalid/multiple_errors.upl` | Reject; at least two syntax diagnostics on separate lines; later items should still be parsed where recovery allows | Multiple errors and recovery at semicolons |
+| `valid/functions.upl` | Accept; AST has `Function`, `Param`, `Call` and `Return` nodes | Function definitions, parameters, calls, recursion, `bool` return type |
+| `valid/locations.upl` | Accept; prints the exact golden including `[line:column]` | AST source positions |
+| `invalid/missing_param_name.upl` | Reject | Parameter declared without a name |
+| `invalid/return_without_value.upl` | Reject | `return` requires an expression |
 
 Columns and lines are 1-based. Exact wording from Bison may vary by version, so automated checks should assert the diagnostic prefix and source position rather than the complete parser message.
 
@@ -28,7 +32,17 @@ From the project root after building:
 
 On Windows use `upl.exe` if that is the generated executable name.
 
-## Automated smoke run
+## Automated run
+
+From the project root:
+
+```sh
+make test
+```
+
+`tests/run_tests.py` runs every `tests/**/*.upl` case, including the lexical cases, and checks exit status, selected output assertions and the `precedence` AST golden. The PowerShell script below is kept for Windows-only setups.
+
+## Automated smoke run (PowerShell)
 
 In PowerShell from the project root:
 

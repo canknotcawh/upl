@@ -1,0 +1,6 @@
+begin
+    int n = 0;
+    do {
+        n = n + 1;
+    } while (n > 2);
+end

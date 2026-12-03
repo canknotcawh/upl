@@ -1,0 +1,5 @@
+begin
+    int a = 1;
+    bool b = a > 0 && 2 * 3 == 6;
+    print(b);
+end
