@@ -9,9 +9,7 @@ static long wrap(unsigned int value) {
     return (long)(int)value;
 }
 
-/* Fold one binary quad. Returns 0 when the result is not defined here (division
-   by zero, or INT_MIN / -1, which would trap in C but wraps in Java). */
-static int fold_binary(TacOp op, long left, long right, long *out) {
+int tac_fold_binary(TacOp op, long left, long right, long *out) {
     int a = (int)left;
     int b = (int)right;
     unsigned int ua = (unsigned int)a;
@@ -28,11 +26,20 @@ static int fold_binary(TacOp op, long left, long right, long *out) {
         *out = wrap(ua * ub);
         return 1;
     case DIV:
-        if (b == 0 || (a == INT_MIN && b == -1)) return 0;
+        if (b == 0) return 0;
+        /* Java wraps `INT_MIN / -1` to `INT_MIN`; C would leave it undefined. */
+        if (a == INT_MIN && b == -1) {
+            *out = wrap((unsigned int)a);
+            return 1;
+        }
         *out = a / b;
         return 1;
     case MOD:
-        if (b == 0 || (a == INT_MIN && b == -1)) return 0;
+        if (b == 0) return 0;
+        if (a == INT_MIN && b == -1) {
+            *out = 0;
+            return 1;
+        }
         *out = a % b;
         return 1;
     case LT:
@@ -142,7 +149,7 @@ static void mark_propagated(const TacProgram *program, const int *def_at, const 
     }
 }
 
-void tac_optimize(TacProgram *p) {
+int tac_optimize(TacProgram *p) {
     int *defs;
     int *def_at;
     int *label_at;
@@ -153,8 +160,9 @@ void tac_optimize(TacProgram *p) {
     int count;
     int index;
     int kept;
+    int folded = 0;
 
-    if (p == NULL || p->count == 0) return;
+    if (p == NULL || p->count == 0) return 0;
 
     count = p->count;
     quads = p->quads;
@@ -173,7 +181,7 @@ void tac_optimize(TacProgram *p) {
         free(propagate);
         free(values);
         free(label_at);
-        return;
+        return 0;
     }
 
     for (index = 0; index < p->label_count; ++index) label_at[index] = -1;
@@ -201,11 +209,11 @@ void tac_optimize(TacProgram *p) {
         long right;
         long value;
 
-        /* Every op fold_binary accepts is in its switch; anything else returns
-          0 there without touching the quad. */
+        /* Every op tac_fold_binary accepts is in its switch; anything else
+          returns 0 there without touching the quad. */
         if (operand_constant(&quad->arg1, known, values, &left) &&
             operand_constant(&quad->arg2, known, values, &right) &&
-            fold_binary(quad->op, left, right, &value)) {
+            tac_fold_binary(quad->op, left, right, &value)) {
             quad->op = ASSIGN;
             quad->arg1.kind = OP_CONST;
             quad->arg1.id = -1;
@@ -215,6 +223,7 @@ void tac_optimize(TacProgram *p) {
             quad->arg2.id = -1;
             quad->arg2.value = 0;
             quad->arg2.name = NULL;
+            ++folded;
         }
         if (quad->op == ASSIGN && quad->result.kind == OP_TEMP && quad->arg1.kind == OP_CONST) {
             int id = quad->result.id;
@@ -252,4 +261,5 @@ void tac_optimize(TacProgram *p) {
     free(known);
     free(propagate);
     free(values);
+    return folded;
 }

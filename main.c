@@ -10,9 +10,12 @@
 #include "ast.h"
 #include "cfg.h"
 #include "diag.h"
+#include "ir.h"
 #include "jasmin.h"
 #include "opt.h"
+#include "pass.h"
 #include "sema.h"
+#include "stackir.h"
 #include "symbol.h"
 #include "tac.h"
 
@@ -23,7 +26,8 @@ extern Ast *ast_root;
 
 static void usage(const char *program) {
     fprintf(stderr,
-            "Usage: %s [--dump-sym] [--tac] [--dump-cfg] [-O] [-o DIR] [--emit-j] [--help] [source.upl]\n",
+            "Usage: %s [--dump-sym] [--tac] [--dump-cfg] [--dump-ir KIND] [--pass-stats] "
+            "[--pass=NAME] [-O|-O0|-O1|-O2] [-o DIR] [--emit-j] [--help] [source.upl]\n",
             program);
 }
 
@@ -37,7 +41,7 @@ static void make_output_dir(const char *path) {
 
 /* Emit <out_dir>/<Name>.j and, unless `only_j`, assemble it into
    <out_dir>/<Name>.class. The class name comes from the source file name. */
-static int emit_program(const TacProgram *tac, const char *source, const char *out_dir,
+static int emit_program(const StackModule *code, const char *source, const char *out_dir,
                         int only_j) {
     char class_name[128];
     char j_path[1024];
@@ -52,7 +56,7 @@ static int emit_program(const TacProgram *tac, const char *source, const char *o
         perror(j_path);
         return 2;
     }
-    status = jasmin_emit(tac, class_name, out);
+    status = jasmin_emit_module(code, class_name, out);
     if (fclose(out) != 0 && status == 0) status = 2;
     if (status != 0) return 2;
     if (only_j) return 0;
@@ -64,23 +68,59 @@ int main(int argc, char **argv) {
     const char *path = NULL;
     const char *out_dir = NULL;
     int dump_sym = 0;
-    int dump_tac = 0;
-    int dump_cfg = 0;
-    int optimize = 0;
+    int dump_kind = -1;
+    int pass_stats = 0;
+    int level = -1;
     int only_j = 0;
-    TacProgram *tac = NULL;
+    const char *pass_names[8];
+    int pass_name_count = 0;
+    TacModule *tac = NULL;
+    StackModule code;
+    int code_ready = 0;
     int result;
     int i;
+
+    memset(&code, 0, sizeof(code));
 
     for (i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--dump-sym") == 0) {
             dump_sym = 1;
         } else if (strcmp(argv[i], "--tac") == 0) {
-            dump_tac = 1;
+            dump_kind = IR_TEXT_TAC;
         } else if (strcmp(argv[i], "--dump-cfg") == 0) {
-            dump_cfg = 1;
+            dump_kind = IR_TEXT_CFG;
+        } else if (strcmp(argv[i], "--dump-ir") == 0) {
+            if (i + 1 >= argc) {
+                usage(argv[0]);
+                return 2;
+            }
+            ++i;
+            if (strcmp(argv[i], "tac") == 0) {
+                dump_kind = IR_TEXT_TAC;
+            } else if (strcmp(argv[i], "cfg") == 0) {
+                dump_kind = IR_TEXT_CFG;
+            } else if (strcmp(argv[i], "stack") == 0) {
+                dump_kind = IR_TEXT_STACK;
+            } else {
+                usage(argv[0]);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--pass-stats") == 0) {
+            pass_stats = 1;
+        } else if (strncmp(argv[i], "--pass=", 7) == 0) {
+            if (pass_name_count == (int)(sizeof(pass_names) / sizeof(pass_names[0]))) {
+                usage(argv[0]);
+                return 2;
+            }
+            pass_names[pass_name_count++] = argv[i] + 7;
         } else if (strcmp(argv[i], "-O") == 0) {
-            optimize = 1;
+            level = 1;
+        } else if (strcmp(argv[i], "-O0") == 0) {
+            level = 0;
+        } else if (strcmp(argv[i], "-O1") == 0) {
+            level = 1;
+        } else if (strcmp(argv[i], "-O2") == 0) {
+            level = 2;
         } else if (strcmp(argv[i], "-o") == 0) {
             if (i + 1 >= argc) {
                 usage(argv[0]);
@@ -134,43 +174,136 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    tac = tac_generate(ast_root);
-    if (optimize && tac != NULL) tac_optimize(tac);
+    tac = tac_generate_module(ast_root);
 
-    if (!dump_tac && !dump_cfg && out_dir == NULL) {
+    /* Invalid IR is rejected before a pass, a dump or the backend sees it. */
+    result = 0;
+    if (tac == NULL) {
+        if (dump_kind >= 0 || out_dir != NULL) {
+            fprintf(stderr, "upl: internal error [C02]: cannot generate the TAC\n");
+            result = 2;
+        }
+    } else {
+        char message[256];
+        int index;
+
+        for (index = 0; index < tac->count && result == 0; ++index) {
+            if (!ir_validate(tac->functions[index], message, sizeof(message))) {
+                fprintf(stderr, "upl: internal error [C02]: %s\n", message);
+                result = 2;
+            }
+        }
+    }
+
+    if (result == 0 && tac != NULL && (level > 0 || pass_name_count > 0)) {
+        const IrPass *chosen[8];
+        const IrPass *const *pipeline;
+        char message[256];
+        int count = 0;
+        int index;
+
+        if (pass_name_count > 0) {
+            /* `--pass` selects exactly the passes it names, in that order. */
+            for (index = 0; index < pass_name_count; ++index) {
+                const IrPass *pass = ir_pass_find(pass_names[index]);
+
+                if (pass == NULL) {
+                    fprintf(stderr, "upl: error: no pass named '%s'\n", pass_names[index]);
+                    result = 2;
+                    break;
+                }
+                chosen[count++] = pass;
+            }
+            pipeline = chosen;
+        } else {
+            pipeline = ir_pass_pipeline(level, &count);
+        }
+        for (index = 0; index < tac->count && result == 0; ++index) {
+            int pass_index;
+
+            for (pass_index = 0; pass_index < count && result == 0; ++pass_index) {
+                PassStats stats;
+
+                if (ir_pass_run(pipeline[pass_index], tac->functions[index], &stats, message,
+                                 sizeof(message)) != 0) {
+                    fprintf(stderr, "upl: internal error [C02]: %s\n", message);
+                    result = 2;
+                    break;
+                }
+                if (pass_stats) {
+                    if (tac->count > 1) {
+                        printf("function %s:\n", tac->functions[index]->name);
+                    }
+                    ir_pass_stats_print(pipeline[pass_index], &stats, stdout);
+                }
+            }
+        }
+    }
+
+    if (result != 0) {
+        tac_module_free(tac);
+        ast_free(ast_root);
+        symbol_reset();
+        if (path != NULL) fclose(yyin);
+        return result;
+    }
+
+    if (dump_kind < 0 && out_dir == NULL) {
         puts("Parse successful. AST:");
         ast_print(ast_root, 0);
     }
     if (dump_sym) symbol_print(symbol_global(), 0);
-    if (dump_tac) tac_print(tac, stdout);
 
-    result = 0;
-    if (dump_cfg && tac != NULL) {
-        Cfg *cfg = cfg_build(tac, "main");
+    if (dump_kind == IR_TEXT_TAC && tac != NULL) {
+        tac_print_module(tac, stdout);
+    } else if (dump_kind == IR_TEXT_CFG && tac != NULL) {
+        Cfg *cfg = cfg_build(tac->functions[0]);
         char message[256];
-        int valid = cfg != NULL && cfg_validate(cfg, message, sizeof(message));
+        int index;
 
-        if (!valid) {
-            fprintf(stderr, "upl: internal error [C01]: %s\n",
-                    cfg != NULL && message[0] != '\0' ? message
-                                                     : "cannot build the control-flow graph");
-            result = 2;
-        } else if (cfg_dump_dot(cfg, stdout) != 0) {
-            result = 2;
+        for (index = 1; cfg != NULL && index < tac->count; ++index) {
+            if (cfg_add_function(cfg, tac->functions[index]) != 0) {
+                cfg_free(cfg);
+                cfg = NULL;
+            }
         }
-        cfg_free(cfg);
-        if (result != 0) {
-            tac_free(tac);
-            ast_free(ast_root);
-            symbol_reset();
-            if (path != NULL) fclose(yyin);
-            return result;
+        if (cfg == NULL || !cfg_validate(cfg, message, sizeof(message))) {
+            fprintf(stderr, "upl: internal error [C02]: %s\n",
+                    cfg == NULL ? "cannot build the CFG" : message);
+            cfg_free(cfg);
+            result = 2;
+        } else {
+            cfg_dump_dot(cfg, stdout);
+            cfg_free(cfg);
+        }
+    } else if (dump_kind == IR_TEXT_STACK && tac != NULL) {
+        char message[256];
+
+        if (!stackir_build(tac, &code, message, sizeof(message))) {
+            fprintf(stderr, "upl: internal error [C02]: %s\n", message);
+            result = 2;
+        } else {
+            code_ready = 1;
+            stackir_dump(&code, stdout);
         }
     }
 
-    if (out_dir != NULL) result = emit_program(tac, path, out_dir, only_j);
+    if (result == 0 && out_dir != NULL) {
+        char message[256];
 
-    tac_free(tac);
+        if (!code_ready) {
+            if (!stackir_build(tac, &code, message, sizeof(message))) {
+                fprintf(stderr, "upl: internal error [C02]: %s\n", message);
+                result = 2;
+            } else {
+                code_ready = 1;
+            }
+        }
+        if (result == 0) result = emit_program(&code, path, out_dir, only_j);
+    }
+
+    if (code_ready) stackir_module_free(&code);
+    tac_module_free(tac);
     ast_free(ast_root);
     symbol_reset();
     if (path != NULL) fclose(yyin);

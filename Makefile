@@ -7,10 +7,11 @@ PYTHON = python3
 
 SOURCES = main.c parser/ast.c parser/parser.tab.c scanner.c diag/diag.c \
           semantic/type.c semantic/symbol.c semantic/sema.c semantic/flow.c \
-          src/tac.c src/opt.c src/cfg.c src/jasmin.c
+          src/tac.c src/opt.c 	src/cfg.c src/ir.c src/pass.c src/passes.c src/stackir.c src/jasmin.c
 HEADERS = parser/ast.h parser/parser.tab.h diag/diag.h \
           semantic/type.h semantic/symbol.h semantic/sema.h \
-          semantic/flow.h include/tac.h include/opt.h include/cfg.h include/jasmin.h
+          semantic/flow.h include/tac.h include/opt.h include/cfg.h include/ir.h \
+          include/pass.h include/jasmin.h
 
 all: upl
 
@@ -32,6 +33,8 @@ check: upl
 	sh tests/runtime/run-tests.sh
 	sh tests/opt/run-tests.sh
 	sh tests/cfg/run-tests.sh
+	sh tests/ir/run-tests.sh
+	sh tests/optimization/run-tests.sh
 
 clean:
 	rm -f upl upl.exe scanner.c parser/parser.tab.c parser/parser.tab.h

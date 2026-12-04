@@ -87,7 +87,8 @@ static Cfg *build(int program, int count, int labels) {
     p->quads = quads[program];
     p->count = count;
     p->label_count = labels;
-    return cfg_build(p, "main");
+    p->name = "main";
+    return cfg_build(p);
 }
 
 static void report(const char *what, int passed, const char *detail) {
@@ -236,7 +237,7 @@ static void test_wrong_terminator(void) {
         report("wrong terminator", 0, "cfg_build returned NULL");
         return;
     }
-    cfg->functions[0].blocks[0].terminator = CFG_GOTO;
+    cfg->functions[0].blocks[0].terminator = IR_GOTO;
     expect_invalid("wrong terminator", cfg);
 }
 
@@ -268,7 +269,8 @@ static void test_two_functions(void) {
         report("two functions", 0, "cfg_build returned NULL");
         return;
     }
-    if (cfg_add_function(cfg, &programs[1], "second") != 0) {
+    programs[1].name = "second";
+    if (cfg_add_function(cfg, &programs[1]) != 0) {
         report("two functions", 0, "cfg_add_function failed");
         cfg_free(cfg);
         return;
@@ -286,7 +288,8 @@ static void test_two_function_dot(void) {
     programs[1].quads = quads[1];
     programs[1].count = 1;
     cfg = build(0, 1, 0);
-    if (cfg == NULL || cfg_add_function(cfg, &programs[1], "second") != 0) {
+    programs[1].name = "second";
+    if (cfg == NULL || cfg_add_function(cfg, &programs[1]) != 0) {
         report("two function clusters", 0, "build failed");
         cfg_free(cfg);
         return;

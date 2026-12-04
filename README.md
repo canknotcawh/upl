@@ -1,6 +1,6 @@
 # UPL Flex/Bison demo (C)
 
-A small compiler for the UPL language in BTL01-2026. It contains a Flex lexer, a Bison parser, C AST helpers, a scoped symbol table, a type checker, a three-address code (TAC) generator, and a Jasmin backend. It parses source, checks declarations and types, prints an AST, generates TAC, folds constants in it, and emits JVM bytecode that runs on a plain JDK without `javac`.
+A small compiler for the UPL language in BTL01-2026. It contains a Flex lexer, a Bison parser, C AST helpers, a scoped symbol table, a type checker, a three-address code (TAC) generator, and a Jasmin backend. It parses source, checks declarations and types, prints an AST, generates TAC, optimizes it (constant folding, constant and copy propagation, common subexpression elimination, dead code elimination, selected with `-O0`/`-O1`/`-O2` or one pass at a time), and emits JVM bytecode that runs on a plain JDK without `javac`.
 
 ## Language features in this demo
 
@@ -19,7 +19,7 @@ A small compiler for the UPL language in BTL01-2026. It contains a Flex lexer, a
 - definite assignment (`E13`), return-path checking (`E09`), and warnings for a shadowing declaration (`W01`) and an unreachable statement (`W03`)
 - a scoped symbol table with JVM slot assignment, and a type checker covering declarations, assignments, conditions, calls, returns and 32-bit literal ranges (`E01`-`E12`)
 - three-address code with temporaries and labels (`--tac`), and a Jasmin backend that writes `.j` and assembles `.class` (`-o DIR`, `--emit-j`)
-- constant folding over the TAC (`-O`): folds constant arithmetic and comparisons, and replaces a temporary that is defined once and always holds a constant with that constant
+- five optimization passes over the TAC, each usable alone with `--pass=NAME`: constant folding, constant propagation (data flow over the CFG), copy propagation, common subexpression elimination, and dead code elimination; `-O1` runs folding, `-O2` runs all five, and `-O` stays an alias for `-O1`
 - a shared token, source-location, and AST interface described in `INTEGRATION_CONTRACT.md`
 
 Booleans are a type in the assignment, which does not spell boolean literals; this demo spells them `true` and `false`. Comparisons, `!`, `&&` and `||` produce `bool` values syntactically, but the parser does not check types.
@@ -59,13 +59,16 @@ On Windows, use `upl.exe` in place of `./upl` if needed. The invalid example dem
 ## Command line
 
 ```sh
-./upl [--dump-sym] [--tac] [--dump-cfg] [-O] [-o DIR] [--emit-j] [--help] [source.upl]
+./upl [--dump-sym] [--tac] [--dump-cfg] [--dump-ir KIND] [--pass-stats] [-O|-O0|-O1|-O2] [--pass=NAME] [-o DIR] [--emit-j] [--help] [source.upl]
 ```
 
 - `--dump-sym` prints the symbol table built by `semantic/`: each scope with its functions and variables, their types, JVM local slots, and declaration positions.
 - `--tac` prints the three-address code instead of the AST.
+- `--dump-ir KIND` prints a deterministic IR dump: `tac`, `cfg`, or `stack` (which this phase refuses because the Stack IR does not exist yet). `--tac` and `--dump-cfg` are the same as `--dump-ir tac` and `--dump-ir cfg`, and `tests/ir/run-tests.sh` diffs them.
+- `--pass-stats` prints one line per executed pass: `pass NAME: instructions=A->B removed=R folded=F temps=A->B blocks=A->B changed=C`. The counts are IR elements, not timings; `tests/optimization/run-tests.sh` checks that two `-O2` runs print the same lines.
 - `--dump-cfg` prints the control-flow graph of that code as Graphviz DOT instead of the AST: one basic block per node, labelled with its quads and terminator, and an edge per successor labelled `true`, `false`, `goto` or `fallthrough`. Combine it with `--tac` to print both. A block no path reaches is drawn with `style=dashed`. Function bodies are not in the TAC yet (see `doc/CFG_DESIGN.md`), so the graph holds the program's main code.
-- `-O` folds constants in the TAC before it is printed or emitted. A folded constant temporary is replaced at its uses and the assignment that only defined it is removed; a temporary assigned inside `&&` or `||` is left alone because it is assigned twice.
+- `-O0` runs no pass, `-O1` folds constants in the TAC before it is printed or emitted, and `-O2` runs folding, constant propagation, copy propagation, CSE and DCE in that order. A folded constant temporary is replaced at its uses and the assignment that only defined it is removed; a temporary assigned inside `&&` or `||` is left alone because it is assigned twice. `-O` is kept as an alias for `-O1`, so the existing `tests/opt/` goldens are unchanged.
+- `--pass=NAME` runs exactly the named passes in command-line order and overrides the level; it can be repeated up to eight times. The names are `fold-const`, `const-prop`, `copy-prop`, `cse` and `dce`; an unknown name is an error with exit status 2. Optimizations never remove `print`, a call or the division in `x / 0`, which must still throw, and `doc/OPTIMIZATION_DESIGN.md` gives the correctness argument for each pass.
 - `-o DIR` writes `DIR/<Name>.j` and assembles `DIR/<Name>.class`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directory is created if it does not exist.
 - `--emit-j` stops after writing the `.j` file and does not assemble it.
 
@@ -115,7 +118,19 @@ sh tests/runtime/run-tests.sh
 sh tests/cfg/run-tests.sh
 ```
 
-`make check` runs the five suites in order:
+`tests/ir/` holds the IR unit tests: the validator, the pass manager contracts, the pass statistics and the dumps, including the check that `--dump-ir tac|cfg` equals `--tac`/`--dump-cfg` and that `--dump-ir stack` is refused:
+
+```sh
+sh tests/ir/run-tests.sh
+```
+
+`tests/optimization/` is the equivalence suite. Every case is compiled plain, with `-O0`, `-O1`, `-O2` and with each pass alone, and each class is run: stdout and exit status must match `<name>.expected`, or `<name>.throws` must appear in the failure. It also diffs before/after TAC goldens in `tests/optimization/ir/`, checks that pass statistics are reproducible, and runs eight deterministic generated programs from `tests/optimization/generate.py` against their unoptimized output:
+
+```sh
+sh tests/optimization/run-tests.sh
+```
+
+`make check` runs the seven suites in order:
 
 ```sh
 make check
@@ -139,14 +154,19 @@ sh tests/opt/run-tests.sh
 - `include/tac.h`, `src/tac.c`: three-address code (`Operand`, `Quad`, `TacProgram`) and `--tac`
 - `include/opt.h`, `src/opt.c`: constant folding and constant-temporary replacement (`-O`)
 - `include/cfg.h`, `src/cfg.c`: control-flow graph over the TAC, its validator, and the DOT exporter (`--dump-cfg`)
+- `include/ir.h`, `src/ir.c`: the shared IR control-flow semantics, the TAC validator and the IR dumps (`--dump-ir`)
+- `include/pass.h`, `src/pass.c`: the pass interface, its contract checks, statistics and the level pipelines (`--pass-stats`)
+- `src/passes.c`: the five optimization passes, the pass registry and the level pipelines (`-O`, `--pass`)
 - `include/jasmin.h`, `src/jasmin.c`: Jasmin emitter and assembler call (`-o DIR`, `--emit-j`)
 - `examples/`: valid and invalid UPL programs
 - `samples/`: `valid` and `loops` as `.upl`, `.tac`, `.j` and `.class`
-- `doc/`: roadmap, integration contract, grammar notes, and `report-tac-backend.md`
+- `doc/`: roadmap, integration contract, grammar notes, `report-tac-backend.md`, and the optimization design and results documents
 - `tests/parser/`: accepted/rejected parser inputs and a PowerShell smoke-test script
 - `tests/codegen/`: end-to-end programs with expected output and two runners
 - `tests/opt/`: constant-folding cases with the TAC before and after `-O`
 - `tests/cfg/`: DOT goldens, a `break`/`continue` guard, a DOT syntax checker and the validator harness
+- `tests/ir/`: IR validator, pass manager, statistics and dump equivalence tests
+- `tests/optimization/`: equivalence cases, before/after IR goldens and the deterministic generator
 - `tests/runtime/`: integer programs whose output is compared between plain and `-O` runs
 - `tests/run_tests.py`: portable regression runner used by `make test`
 

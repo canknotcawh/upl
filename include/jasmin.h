@@ -4,11 +4,13 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#include "tac.h"
+#include "stackir.h"
 
-/* Write Jasmin assembly for `p` to `out` as `class_name`. Returns 0 on success
-   and 1 on failure, after printing `upl: internal error [J..]` to stderr. */
-int jasmin_emit(const TacProgram *p, const char *class_name, FILE *out);
+/* Write Jasmin assembly for a validated Stack IR module to `out`. Methods are
+   written in module order, with the `.limit stack` and `.limit locals` the
+   stack analysis and the slot allocator computed. Returns 0 on success and 1 on
+   failure, after printing `upl: internal error [J..]` to stderr. */
+int jasmin_emit_module(const StackModule *code, const char *class_name, FILE *out);
 
 /* Run `java -jar <jar_path> -d <out_dir> <j_path>`. Returns 0 on success and 1
    when the command fails or cannot be started. */

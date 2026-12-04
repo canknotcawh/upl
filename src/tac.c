@@ -9,6 +9,11 @@
 typedef struct {
     TacProgram *program;
     int failed;
+    /* Source position of the construct being lowered. `gen_expr` and `gen_item`
+       set it, and restore the caller's position, so a quad is stamped with the
+       construct it belongs to and not with a child's line. */
+    int line;
+    int col;
 } Gen;
 
 static Operand make_operand(OperandKind kind, Type type, int id, long value, const char *name) {
@@ -78,6 +83,8 @@ static void emit(Gen *gen, TacOp op, Operand arg1, Operand arg2, Operand result)
     quad->arg1 = arg1;
     quad->arg2 = arg2;
     quad->result = result;
+    quad->line = gen->line;
+    quad->col = gen->col;
 }
 
 static TacOp binary_op(const char *text) {
@@ -132,9 +139,7 @@ static Operand gen_call(Gen *gen, const Ast *expr) {
     return result;
 }
 
-static Operand gen_expr(Gen *gen, const Ast *expr) {
-    if (expr == NULL) return const_operand(0, TY_INT);
-
+static Operand gen_expr_node(Gen *gen, const Ast *expr) {
     switch (expr->kind) {
     case AST_INTEGER:
         return const_operand(expr->integer, TY_INT);
@@ -188,6 +193,22 @@ static Operand gen_expr(Gen *gen, const Ast *expr) {
     default:
         return const_operand(0, TY_INT);
     }
+}
+
+static Operand gen_expr(Gen *gen, const Ast *expr) {
+    Operand operand;
+    int line;
+    int col;
+
+    if (expr == NULL) return const_operand(0, TY_INT);
+    line = gen->line;
+    col = gen->col;
+    gen->line = expr->line;
+    gen->col = expr->col;
+    operand = gen_expr_node(gen, expr);
+    gen->line = line;
+    gen->col = col;
+    return operand;
 }
 
 static void gen_item(Gen *gen, const Ast *item);
@@ -261,9 +282,7 @@ static void gen_for(Gen *gen, const Ast *item) {
     emit(gen, LABEL, none_operand(), none_operand(), end);
 }
 
-static void gen_item(Gen *gen, const Ast *item) {
-    if (item == NULL) return;
-
+static void gen_item_node(Gen *gen, const Ast *item) {
     switch (item->kind) {
     case AST_DECL:
         gen_decl(gen, item);
@@ -285,6 +304,12 @@ static void gen_item(Gen *gen, const Ast *item) {
     case AST_PRINT:
         emit(gen, PRINT, gen_expr(gen, item->left), none_operand(), none_operand());
         break;
+    case AST_RETURN: {
+        Operand value = const_operand(0, TY_INT);
+        if (item->left != NULL) value = gen_expr(gen, item->left);
+        emit(gen, RETURN, value, none_operand(), none_operand());
+        break;
+    }
     case AST_BLOCK:
         gen_items(gen, item->left);
         break;
@@ -293,24 +318,130 @@ static void gen_item(Gen *gen, const Ast *item) {
     }
 }
 
-TacProgram *tac_generate(const Ast *root) {
+static void gen_item(Gen *gen, const Ast *item) {
+    int line;
+    int col;
+
+    if (item == NULL) return;
+    line = gen->line;
+    col = gen->col;
+    gen->line = item->line;
+    gen->col = item->col;
+    gen_item_node(gen, item);
+    gen->line = line;
+    gen->col = col;
+}
+
+static TacProgram *new_program(const char *name, int param_count, int is_entry) {
+    TacProgram *program = (TacProgram *)calloc(1, sizeof(*program));
+
+    if (program == NULL) return NULL;
+    program->name = name;
+    program->param_count = param_count;
+    program->is_entry = is_entry;
+    return program;
+}
+
+/* Lower a statement list into `program`. Every quad carries a source position,
+   falling back to the first statement of the body. */
+static int generate_body(TacProgram *program, const Ast *items, int line, int col) {
     Gen gen;
+
+    memset(&gen, 0, sizeof(gen));
+    gen.program = program;
+    gen.line = line > 0 ? line : 1;
+    gen.col = col > 0 ? col : 1;
+    gen_item(&gen, items == NULL ? NULL : NULL);
+    gen_items(&gen, items);
+    return gen.failed ? 0 : 1;
+}
+
+/* A function's last quad is a return: E09 guarantees one on every path, and
+   this one keeps the method well formed if a source falls through anyway. */
+static int append_return(TacProgram *program, int line, int col) {
+    Gen gen;
+
+    memset(&gen, 0, sizeof(gen));
+    gen.program = program;
+    gen.line = line > 0 ? line : 1;
+    gen.col = col > 0 ? col : 1;
+    emit(&gen, RETURN, const_operand(0, TY_INT), none_operand(), none_operand());
+    return gen.failed ? 0 : 1;
+}
+
+TacModule *tac_generate_module(const Ast *root) {
+    TacModule *module;
     const Ast *item;
+    int count = 1;
+    int index = 1;
 
     if (root == NULL || root->kind != AST_PROGRAM) return NULL;
-    memset(&gen, 0, sizeof(gen));
-    gen.program = (TacProgram *)calloc(1, sizeof(*gen.program));
-    if (gen.program == NULL) return NULL;
-
     for (item = root->left; item != NULL; item = item->next) {
-        if (item->kind == AST_FUNC) continue;
-        gen_item(&gen, item);
+        if (item->kind == AST_FUNC) ++count;
     }
-    if (gen.failed) {
-        tac_free(gen.program);
+    module = (TacModule *)calloc(1, sizeof(*module));
+    if (module == NULL) return NULL;
+    module->functions = (TacProgram **)calloc((size_t)count, sizeof(*module->functions));
+    if (module->functions == NULL) {
+        free(module);
         return NULL;
     }
-    return gen.program;
+    module->count = count;
+
+    /* The program body is one method; AST_FUNC statements are skipped here and
+       lowered one program each below. */
+    module->functions[0] = new_program("main", 0, 1);
+    if (module->functions[0] == NULL ||
+        !generate_body(module->functions[0], root->left, root->line, root->col)) {
+        tac_module_free(module);
+        return NULL;
+    }
+
+    for (item = root->left; item != NULL; item = item->next) {
+        TacProgram *program;
+        const Ast *param;
+        int params = 0;
+
+        if (item->kind != AST_FUNC || index >= count) continue;
+        for (param = item->middle; param != NULL; param = param->next) ++params;
+        program = new_program(item->left != NULL && item->left->text != NULL ? item->left->text
+                                                                           : "?",
+                              params, 0);
+        if (program == NULL ||
+            !generate_body(program, item->right != NULL ? item->right->left : NULL, item->line,
+                           item->col) ||
+            !append_return(program, item->line, item->col)) {
+            tac_free(program);
+            tac_module_free(module);
+            return NULL;
+        }
+        module->functions[index++] = program;
+    }
+    return module;
+}
+
+void tac_module_free(TacModule *module) {
+    int index;
+
+    if (module == NULL) return;
+    for (index = 0; index < module->count; ++index) tac_free(module->functions[index]);
+    free(module->functions);
+    free(module);
+}
+
+void tac_print_module(const TacModule *module, FILE *out) {
+    int index;
+
+    if (module == NULL || out == NULL) return;
+    if (module->count <= 1) {
+        if (module->count == 1) tac_print(module->functions[0], out);
+        return;
+    }
+    for (index = 0; index < module->count; ++index) {
+        fprintf(out, "function %s:\n",
+                module->functions[index]->name != NULL ? module->functions[index]->name : "?");
+        tac_print(module->functions[index], out);
+    }
 }
 
 static const char *op_text(TacOp op) {
@@ -341,8 +472,6 @@ static const char *op_text(TacOp op) {
         return "?";
     }
 }
-
-
 
 /* Where formatted quad text goes: a file, or a buffer that is also measured
    when it is NULL. One switch writes both `tac_print` and `tac_format_quad`. */
@@ -433,6 +562,10 @@ static void write_quad(Text *text, const Quad *quad) {
         put(text, " = call ");
         put(text, "%s", quad->arg1.name != NULL ? quad->arg1.name : "?");
         put(text, ", %ld", quad->arg2.value);
+        break;
+    case RETURN:
+        put(text, "    return ");
+        put_operand(text, quad->arg1);
         break;
     default:
         put(text, "    ");

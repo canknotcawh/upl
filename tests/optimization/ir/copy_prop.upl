@@ -1,0 +1,6 @@
+begin
+    int a = 7;
+    int b = a;
+    int c = b;
+    print(c);
+end

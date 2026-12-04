@@ -1,0 +1,9 @@
+begin
+    int min = -2147483648;
+    int minusone = -1;
+    print(min);
+    print(min / minusone);
+    print(min % minusone);
+    print(min / 2);
+    print(min % 7);
+end

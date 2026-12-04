@@ -1,0 +1,17 @@
+begin
+    int a = 7;
+    int b = 5;
+    int s1 = a + b;
+    int s2 = b + a;
+    print(s1 + s2);
+    int m1 = a * b;
+    int m2 = a * b;
+    print(m1 - m2);
+    bool e1 = a == b;
+    bool e2 = b == a;
+    print(e1);
+    print(e2);
+    a = 1;
+    int s3 = a + b;
+    print(s3);
+end

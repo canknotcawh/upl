@@ -54,7 +54,7 @@ done
 
 if ! cc -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -pedantic \
     -Iparser -Idiag -Isemantic -Iinclude \
-    tests/cfg/validate.c src/cfg.c src/tac.c semantic/type.c diag/diag.c \
+    tests/cfg/validate.c src/cfg.c src/ir.c src/tac.c semantic/type.c diag/diag.c \
     -o "$tmp/validate" 2>"$tmp/cc.err"; then
     cat "$tmp/cc.err"
     fail "validator harness: build"

@@ -1,0 +1,9 @@
+begin
+    int a = 1;
+    int b = 2;
+    if (a < b) then {
+        print(a + b);
+    } else {
+        print(a - b);
+    }
+end

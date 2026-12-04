@@ -1,0 +1,15 @@
+begin
+    int a = 2 + 3 * 4;
+    int b = (a - 2) / 4;
+    int c = -a + 7;
+    print(a);
+    print(b);
+    print(c);
+    bool t = a > 10;
+    bool f = a < 10;
+    print(t);
+    print(f);
+    print(t && f);
+    print(t || f);
+    print(!f);
+end

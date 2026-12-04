@@ -1,0 +1,7 @@
+begin
+    int a = 3;
+    int b = 4;
+    int s1 = a + b;
+    int s2 = b + a;
+    print(s1 + s2);
+end

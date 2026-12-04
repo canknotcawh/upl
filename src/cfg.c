@@ -4,10 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int is_jump(TacOp op) {
-    return op == GOTO || op == IF_TRUE || op == IF_FALSE;
-}
-
 static int append_block(CfgFunction *function, int first, int count) {
     CfgBlock *blocks;
     CfgBlock *block;
@@ -26,7 +22,7 @@ static int append_block(CfgFunction *function, int first, int count) {
     block->first = first;
     block->count = count;
     block->label = -1;
-    block->terminator = CFG_FALLTHROUGH;
+    block->terminator = IR_FALLTHROUGH;
     ++function->block_count;
     return 1;
 }
@@ -109,7 +105,12 @@ static int build_function(CfgFunction *function, const TacProgram *p) {
     leader[0] = 1;
     for (index = 0; index < p->count; ++index) {
         quad = &p->quads[index];
-        if (!is_jump(quad->op)) continue;
+        if (!ir_is_jump(quad->op)) {
+            /* A return ends the block too: the quad after it is unreachable, not
+               a fallthrough of the same block. */
+            if (quad->op == RETURN && index + 1 < p->count) leader[index + 1] = 1;
+            continue;
+        }
         if (index + 1 < p->count) leader[index + 1] = 1;
         if (quad->result.kind == OP_LABEL) {
             label = quad->result.id;
@@ -145,7 +146,11 @@ static int build_function(CfgFunction *function, const TacProgram *p) {
     for (index = 0; index < function->block_count; ++index) {
         CfgBlock *block = &function->blocks[index];
         int next = index + 1 < function->block_count ? index + 1 : -1;
+        int blocks[2];
+        int taken[2];
         int target;
+        int count;
+        int edge;
 
         quad = &p->quads[block->first + block->count - 1];
         target = -1;
@@ -153,21 +158,10 @@ static int build_function(CfgFunction *function, const TacProgram *p) {
             quad->result.id < function->label_count) {
             target = function->label_block[quad->result.id];
         }
-        switch (quad->op) {
-        case GOTO:
-            block->terminator = CFG_GOTO;
-            add_edge(function, block, target, 1);
-            break;
-        case IF_TRUE:
-        case IF_FALSE:
-            block->terminator = quad->op == IF_TRUE ? CFG_TRUE : CFG_FALSE;
-            add_edge(function, block, target, 1);
-            add_edge(function, block, next, 0);
-            break;
-        default:
-            block->terminator = CFG_FALLTHROUGH;
-            add_edge(function, block, next, 0);
-            break;
+        block->terminator = ir_flow(quad);
+        count = ir_successors(quad, next, target, blocks, taken);
+        for (edge = 0; edge < count; ++edge) {
+            add_edge(function, block, blocks[edge], taken[edge]);
         }
     }
 
@@ -217,12 +211,14 @@ static void free_function(CfgFunction *function) {
     memset(function, 0, sizeof(*function));
 }
 
-static int add_function(Cfg *cfg, const TacProgram *p, const char *name) {
+/* One TAC program is one function body; a graph holds one function per TAC
+   program, and they share no block. */
+static int add_function(Cfg *cfg, const TacProgram *p) {
     CfgFunction *functions;
     CfgFunction *function;
     int capacity;
 
-    if (cfg == NULL || p == NULL || name == NULL) return 1;
+    if (cfg == NULL || p == NULL) return 1;
     if (cfg->function_count == cfg->function_capacity) {
         capacity = cfg->function_capacity ? cfg->function_capacity * 2 : 4;
         functions = (CfgFunction *)realloc(cfg->functions, (size_t)capacity * sizeof(*functions));
@@ -233,7 +229,7 @@ static int add_function(Cfg *cfg, const TacProgram *p, const char *name) {
     function = &cfg->functions[cfg->function_count];
     memset(function, 0, sizeof(*function));
     function->tac = p;
-    function->name = name;
+    function->name = p->name != NULL ? p->name : "main";
     ++cfg->function_count;
     if (!build_function(function, p)) {
         free_function(function);
@@ -243,19 +239,19 @@ static int add_function(Cfg *cfg, const TacProgram *p, const char *name) {
     return 0;
 }
 
-Cfg *cfg_build(const TacProgram *p, const char *name) {
+Cfg *cfg_build(const TacProgram *p) {
     Cfg *cfg = (Cfg *)calloc(1, sizeof(*cfg));
 
     if (cfg == NULL) return NULL;
-    if (add_function(cfg, p, name != NULL ? name : "main") != 0) {
+    if (add_function(cfg, p) != 0) {
         cfg_free(cfg);
         return NULL;
     }
     return cfg;
 }
 
-int cfg_add_function(Cfg *cfg, const TacProgram *p, const char *name) {
-    return add_function(cfg, p, name);
+int cfg_add_function(Cfg *cfg, const TacProgram *p) {
+    return add_function(cfg, p);
 }
 
 void cfg_free(Cfg *cfg) {
@@ -370,55 +366,17 @@ static int validate_function(const CfgFunction *function, char *message, size_t 
         int expected_taken[2];
         int edge;
 
-        switch (last->op) {
-        case GOTO:
-            if (block->terminator != CFG_GOTO) {
-                return invalid(message, size, "function '%s' block %d ends in 'goto' but has terminator %d",
-                               function->name, index, block->terminator);
-            }
-            if (target < 0) {
-                return invalid(message, size, "function '%s' block %d jumps to label %d, which has no block",
-                               function->name, index, last->result.id);
-            }
-            expected_count = 1;
-            expected_blocks[0] = target;
-            expected_taken[0] = 1;
-            break;
-        case IF_TRUE:
-        case IF_FALSE: {
-            const CfgTerminator conditional = last->op == IF_TRUE ? CFG_TRUE : CFG_FALSE;
-
-            if (block->terminator != conditional) {
-                return invalid(message, size,
-                               "function '%s' block %d ends in a conditional but has terminator %d",
-                               function->name, index, block->terminator);
-            }
-            if (target < 0) {
-                return invalid(message, size,
-                               "function '%s' block %d branches to label %d, which has no block",
-                               function->name, index, last->result.id);
-            }
-            expected_count = 0;
-            if (target >= 0) {
-                expected_blocks[expected_count] = target;
-                expected_taken[expected_count++] = 1;
-            }
-            if (next >= 0) {
-                expected_blocks[expected_count] = next;
-                expected_taken[expected_count++] = 0;
-            }
-            break;
+        if (ir_is_jump(last->op) && target < 0) {
+            return invalid(message, size,
+                           "function '%s' block %d jumps to label %d, which has no block",
+                           function->name, index, last->result.id);
         }
-        default:
-            if (block->terminator != CFG_FALLTHROUGH) {
-                return invalid(message, size, "function '%s' block %d falls through but has terminator %d",
-                               function->name, index, block->terminator);
-            }
-            expected_count = next >= 0 ? 1 : 0;
-            expected_blocks[0] = next;
-            expected_taken[0] = 0;
-            break;
+        if (block->terminator != ir_flow(last)) {
+            return invalid(message, size,
+                           "function '%s' block %d ends with flow %d but stores %d",
+                           function->name, index, (int)ir_flow(last), (int)block->terminator);
         }
+        expected_count = ir_successors(last, next, target, expected_blocks, expected_taken);
         if (block->edge_count != expected_count) {
             return invalid(message, size, "function '%s' block %d has %d successors, expected %d",
                            function->name, index, block->edge_count, expected_count);
@@ -578,9 +536,9 @@ int cfg_validate(const Cfg *cfg, char *message, size_t size) {
 }
 
 static const char *edge_label(const CfgBlock *block, const CfgEdge *edge) {
-    if (block->terminator == CFG_GOTO) return "goto";
-    if (block->terminator == CFG_TRUE) return edge->taken ? "true" : "false";
-    if (block->terminator == CFG_FALSE) return edge->taken ? "false" : "true";
+    if (block->terminator == IR_GOTO) return "goto";
+    if (block->terminator == IR_TRUE) return edge->taken ? "true" : "false";
+    if (block->terminator == IR_FALSE) return edge->taken ? "false" : "true";
     return "fallthrough";
 }
 

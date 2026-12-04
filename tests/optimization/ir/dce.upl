@@ -1,0 +1,6 @@
+begin
+    int a = 1;
+    int b = 2;
+    int unused = a * 100;
+    print(a + b);
+end

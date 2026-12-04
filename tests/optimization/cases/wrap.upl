@@ -1,0 +1,9 @@
+begin
+    int max = 2147483647;
+    int one = 1;
+    print(max + one);
+    int min = -2147483648;
+    print(min - one);
+    print(46341 * 46341);
+    print(min * -1);
+end

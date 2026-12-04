@@ -1,0 +1,14 @@
+begin
+    bool t = true;
+    bool f = false;
+    print(t && t);
+    print(t && f);
+    print(f || f);
+    print(!t);
+    int a = 3;
+    int b = 3;
+    print(a == b);
+    print(a != b);
+    print(a >= b);
+    print(a <= b);
+end

@@ -1,0 +1,15 @@
+begin
+    int x = 1;
+    {
+        int x = 2;
+        print(x);
+    }
+    print(x);
+    int y = x + 1;
+    {
+        int y = 10;
+        int z = y * 2;
+        print(z);
+    }
+    print(y);
+end
