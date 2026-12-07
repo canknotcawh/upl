@@ -36,12 +36,12 @@ Scope *scope_create(Scope *parent, const char *label) {
     scope->next_slot = parent ? parent->next_slot : 0;
     snprintf(scope->label, sizeof(scope->label), "%s", label ? label : "scope");
     if (parent != NULL) {
-        Scope *tail = parent->first_child;
-        if (tail == NULL) {
+        if (parent->first_child == NULL) {
             parent->first_child = scope;
+            parent->last_child = scope;
         } else {
-            while (tail->next_sibling != NULL) tail = tail->next_sibling;
-            tail->next_sibling = scope;
+            parent->last_child->next_sibling = scope;
+            parent->last_child = scope;
         }
     }
     return scope;
@@ -69,6 +69,10 @@ Sym *scope_define(Scope *scope, const char *name, SymKind kind, Type type, int l
     sym = (Sym *)calloc(1, sizeof(*sym));
     if (sym == NULL) return NULL;
     sym->name = dup_name(name);
+    if (sym->name == NULL) {
+        free(sym);
+        return NULL;
+    }
     sym->kind = kind;
     sym->type = type;
     sym->slot = -1;
@@ -257,6 +261,13 @@ static int compare_symbols(const void *a, const void *b) {
     return strcmp(left->name, right->name);
 }
 
+static int compare_by_pos(const void *a, const void *b) {
+    const Sym *left = *(const Sym *const *)a;
+    const Sym *right = *(const Sym *const *)b;
+    if (left->line != right->line) return left->line - right->line;
+    return left->col - right->col;
+}
+
 static void print_indent(int depth) {
     int i;
     for (i = 0; i < depth; ++i) fputs("  ", stdout);
@@ -314,5 +325,45 @@ void symbol_print(const Scope *scope, int depth) {
 
     for (child = scope->first_child; child != NULL; child = child->next_sibling) {
         symbol_print(child, depth + 1);
+    }
+}
+
+void symbol_check_unused(const Scope *scope) {
+    const Scope *child;
+    Sym **list = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    size_t index;
+    int bucket;
+
+    if (scope == NULL) return;
+
+    for (bucket = 0; bucket < SYM_BUCKETS; ++bucket) {
+        Sym *sym;
+        for (sym = scope->bucket[bucket]; sym != NULL; sym = sym->next) {
+            if (sym->kind != SYM_VAR || sym->used) continue;
+            if (count == capacity) {
+                size_t grown = capacity ? capacity * 2 : 16;
+                Sym **resized = (Sym **)realloc(list, grown * sizeof(*resized));
+                if (resized == NULL) {
+                    free(list);
+                    return;
+                }
+                list = resized;
+                capacity = grown;
+            }
+            list[count++] = sym;
+        }
+    }
+    if (count > 1) qsort(list, count, sizeof(*list), compare_by_pos);
+
+    for (index = 0; index < count; ++index) {
+        const Sym *sym = list[index];
+        diag_warning(sym->line, sym->col, "W02", "unused variable '%s'", sym->name);
+    }
+    free(list);
+
+    for (child = scope->first_child; child != NULL; child = child->next_sibling) {
+        symbol_check_unused(child);
     }
 }

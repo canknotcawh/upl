@@ -1,0 +1,7 @@
+begin
+    int unused = 1;
+    int writtenOnly = 0;
+    writtenOnly = 2;
+    int used = 3;
+    print(used);
+end

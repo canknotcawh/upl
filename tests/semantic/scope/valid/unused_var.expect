@@ -1,0 +1,4 @@
+W02
+unused variable 'unused'
+unused variable 'writtenOnly'
+!unused variable 'used'

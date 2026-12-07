@@ -108,6 +108,7 @@ static Type check_expr(Ast *expr, Scope *scope) {
             return TY_ERROR;
         }
         expr->sym = sym;
+        sym->used = 1;
         return sym->type;
     }
 
@@ -297,4 +298,7 @@ void sema_check(Ast *program) {
         }
     }
     flow_check_body(program->left, NULL);
+    if (!diag_has_errors()) {
+        symbol_check_unused(symbol_global());
+    }
 }

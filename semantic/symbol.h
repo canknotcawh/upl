@@ -22,6 +22,7 @@ typedef struct Sym {
     int slot;         /* JVM local slot, -1 when not assigned */
     int line, col;    /* declaration position */
     int initialized;
+    int used;         /* 1 if the variable is read at least once */
     struct Sym *next; /* hash chain */
 } Sym;
 
@@ -29,6 +30,7 @@ typedef struct Scope {
     Sym *bucket[SYM_BUCKETS];
     struct Scope *parent;
     struct Scope *first_child;
+    struct Scope *last_child;
     struct Scope *next_sibling;
     int depth;
     int next_slot;
@@ -49,5 +51,6 @@ Sym *scope_lookup(const Scope *scope, const char *name);
    scope pointers on blocks, for statements and functions. */
 void symbol_build(Ast *program);
 void symbol_print(const Scope *scope, int depth);
+void symbol_check_unused(const Scope *scope);
 
 #endif
