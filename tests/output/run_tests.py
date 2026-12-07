@@ -3,8 +3,9 @@
 
 Each case under ``tests/output/cases`` is copied into a temporary directory and
 compiled with ``upl <case>.upl`` and no other option, so the compiler must write
-its output files beside the source. The log is parsed as JSON and checked field
-by field, and a successful case is assembled and run with ``java -cp <dir> <name>``.
+its output under ``out/`` in the current directory: ``out/tac``, ``out/jasmin``
+and ``out/log``. The log is parsed as JSON and checked field by field, and a
+successful case is assembled and run with ``java -cp out/jasmin <name>``.
 
 Usage:
     python3 tests/output/run_tests.py
@@ -33,10 +34,20 @@ def compile_case(directory, name):
     )
 
 
+def outputs(directory, name):
+    out = directory / "out"
+    return {
+        "tac": out / "tac" / (name + ".tac"),
+        "j": out / "jasmin" / (name + ".j"),
+        "class": out / "jasmin" / (name + ".class"),
+        "log": out / "log" / (name + ".log"),
+    }
+
+
 def read_log(directory, name):
-    path = directory / (name + ".log")
+    path = outputs(directory, name)["log"]
     if not path.is_file():
-        raise AssertionError(f"{name}.log was not written")
+        raise AssertionError(f"out/log/{name}.log was not written")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -46,7 +57,7 @@ def run_class(directory, name):
     if java is None:
         return None
     result = subprocess.run(
-        [java, "-cp", str(directory), name],
+        [java, "-cp", str(directory / "out" / "jasmin"), name],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -62,10 +73,14 @@ def expect(problems, condition, message):
         problems.append(message)
 
 
-def check_output_files(problems, directory, name):
-    for suffix in (".tac", ".j", ".log", ".class"):
-        if not (directory / (name + suffix)).is_file():
-            problems.append(f"missing output {name}{suffix}")
+def check_success_files(problems, directory, name):
+    for kind, path in outputs(directory, name).items():
+        if not path.is_file():
+            problems.append(f"missing out/{path.parent.name}/{path.name}")
+    for suffix in (".tac", ".j", ".class", ".log"):
+        stray = directory / (name + suffix)
+        if stray.is_file():
+            problems.append(f"{stray.name} was written beside the source instead of under out/")
 
 
 def check_test01(directory, name):
@@ -73,7 +88,7 @@ def check_test01(directory, name):
     result = compile_case(directory, name)
     expect(problems, result.returncode == 0,
            f"compiling {name}.upl exited {result.returncode}, expected 0")
-    check_output_files(problems, directory, name)
+    check_success_files(problems, directory, name)
 
     log = read_log(directory, name)
     expect(problems, log.get("source") == name + ".upl", f"source is {log.get('source')!r}")
@@ -99,9 +114,9 @@ def check_test01(directory, name):
         expect(problems, tac[2][1:3] == ["v1", "v2"], f"ADD operands {tac[2][1:3]!r}")
         expect(problems, tac[3][1] == tac[2][3], "PRINT must print the ADD result")
 
-    text = (directory / (name + ".tac")).read_text(encoding="utf-8")
+    text = outputs(directory, name)["tac"].read_text(encoding="utf-8")
     expect(problems, "print" in text and "=" in text, f"{name}.tac has no TAC: {text!r}")
-    assembly = (directory / (name + ".j")).read_text(encoding="utf-8")
+    assembly = outputs(directory, name)["j"].read_text(encoding="utf-8")
     expect(problems, f".class public {name}" in assembly,
            f"{name}.j does not declare the class {name}")
 
@@ -116,7 +131,7 @@ def check_functions(directory, name):
     result = compile_case(directory, name)
     expect(problems, result.returncode == 0,
            f"compiling {name}.upl exited {result.returncode}, expected 0")
-    check_output_files(problems, directory, name)
+    check_success_files(problems, directory, name)
 
     log = read_log(directory, name)
     expect(problems, log.get("status") == "success", f"status is {log.get('status')!r}")
@@ -163,9 +178,10 @@ def check_failure(directory, name, code):
         expect(problems, set(error) == {"code", "line", "message"},
                f"error {error!r} must have exactly code, line and message")
 
-    for suffix in (".tac", ".j", ".class"):
-        expect(problems, not (directory / (name + suffix)).is_file(),
-               f"{name}{suffix} must not exist after a failed compilation")
+    files = outputs(directory, name)
+    for kind in ("tac", "j", "class"):
+        expect(problems, not files[kind].is_file(),
+               f"out/{files[kind].parent.name}/{files[kind].name} must not exist after a failed compilation")
     return problems, log
 
 

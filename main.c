@@ -13,7 +13,6 @@
 #include "diag.h"
 #include "ir.h"
 #include "jasmin.h"
-#include "opt.h"
 #include "pass.h"
 #include "sema.h"
 #include "stackir.h"
@@ -26,11 +25,14 @@ extern FILE *yyin;
 extern int yylineno;
 extern Ast *ast_root;
 
+/* Where the default-mode outputs go, relative to the current directory. */
+#define DEFAULT_OUTPUT_ROOT "out"
+
 static void usage(const char *program) {
     fprintf(stderr,
             "Usage: %s <input.upl>\n"
-            "       writes <input>.tac, <input>.j, <input>.log and <input>.class\n"
-            "       beside the source file, then exits\n"
+            "       writes out/tac/<name>.tac, out/jasmin/<name>.j,\n"
+            "       out/jasmin/<name>.class and out/log/<name>.log, then exits\n"
             "       %s [--dump-sym] [--tac] [--dump-cfg] [--dump-ir KIND] [--pass-stats]\n"
             "          [--pass=NAME] [-O|-O0|-O1|-O2] [-o DIR] [--emit-j] [--no-output]\n"
             "          [--help] [input.upl]\n",
@@ -59,52 +61,6 @@ static int write_tac_dump(const TacModule *module, const char *path) {
     return fclose(out) == 0;
 }
 
-/* Last path component of `path`, without a directory. */
-static const char *path_base(const char *path) {
-    const char *base = path;
-    const char *cursor;
-
-    for (cursor = path; *cursor != '\0'; ++cursor) {
-        if (*cursor == '/' || *cursor == '\\') base = cursor + 1;
-    }
-    return base;
-}
-
-/* Base name without its last extension, e.g. "dir/test01.upl" -> "test01". */
-static void path_stem(const char *path, char *buffer, size_t size) {
-    const char *base = path_base(path);
-    const char *dot = strrchr(base, '.');
-    size_t length = (dot != NULL && dot != base) ? (size_t)(dot - base) : strlen(base);
-
-    if (length >= size) length = size - 1;
-    memcpy(buffer, base, length);
-    buffer[length] = '\0';
-}
-
-/* Directory part of `path` including the trailing separator; empty when the
-   path has no directory. */
-static void path_directory(const char *path, char *buffer, size_t size) {
-    const char *base = path_base(path);
-    size_t length;
-
-    buffer[0] = '\0';
-    if (base == path) return;
-    length = (size_t)(base - path);
-    if (length >= size) length = size - 1;
-    memcpy(buffer, path, length);
-    buffer[length] = '\0';
-}
-
-/* `<directory>/<stem><extension>`: the default output name for `path`. */
-static void path_sibling(const char *path, const char *extension, char *buffer, size_t size) {
-    char directory[1024];
-    char stem[512];
-
-    path_directory(path, directory, sizeof(directory));
-    path_stem(path, stem, sizeof(stem));
-    snprintf(buffer, size, "%s%s%s", directory, stem, extension);
-}
-
 /* The Jasmin jar: UPL_JASMIN_JAR when set, else tools/jasmin.jar beside the
    executable. Returns NULL when that path cannot be determined. */
 static const char *resolve_jar(const char *argv0, char *buffer, size_t size) {
@@ -115,46 +71,125 @@ static const char *resolve_jar(const char *argv0, char *buffer, size_t size) {
     return buffer;
 }
 
-typedef enum { EMIT_OK, EMIT_WRITE, EMIT_EMIT, EMIT_ASSEMBLE } EmitStatus;
+typedef enum { EMIT_OK, EMIT_WRITE, EMIT_JASMIN, EMIT_ASSEMBLE } EmitStatus;
 
-/* Write the Jasmin text to `j_path` and assemble it into `class_dir`, where the
-   class file takes the name of the class. */
-static EmitStatus emit_flat_program(const StackModule *code, const char *class_name,
-                                    const char *j_path, const char *class_dir,
-                                    const char *jar_path) {
+/* Write Jasmin to `j_path` and, unless `only_j`, assemble it into `class_dir`,
+   where the class file takes the name of `class_name`. */
+static EmitStatus emit_program(const StackModule *code, const char *class_name,
+                               const char *j_path, const char *class_dir, int only_j,
+                               const char *jar_path) {
     FILE *out = fopen(j_path, "w");
     int status;
 
     if (out == NULL) return EMIT_WRITE;
     status = jasmin_emit_module(code, class_name, out);
     if (fclose(out) != 0) return EMIT_WRITE;
-    if (status != 0) return EMIT_EMIT;
+    if (status != 0) return EMIT_JASMIN;
+    if (only_j) return EMIT_OK;
     if (jasmin_assemble(j_path, class_dir, jar_path) != 0) return EMIT_ASSEMBLE;
     return EMIT_OK;
 }
 
-/* Emit Jasmin and class files into the jasmin output directory. */
-static int emit_program(const StackModule *code, const char *source, const char *out_dir,
-                        int only_j, const char *jar_path) {
-    char class_name[128];
-    char j_path[1024];
-    FILE *out;
-    int status;
+/* Emit the program, and report a failure on the terminal and in the log.
+   Returns 0 or the exit status to use. */
+static int emit_program_or_fail(const StackModule *code, const char *class_name,
+                                const char *j_path, const char *class_dir, int only_j,
+                                const char *jar_path) {
+    EmitStatus status = emit_program(code, class_name, j_path, class_dir, only_j, jar_path);
 
-    make_output_dir(out_dir);
-    jasmin_class_name(source, class_name, sizeof(class_name));
-    snprintf(j_path, sizeof(j_path), "%s/%s.j", out_dir, class_name);
-    out = fopen(j_path, "w");
-    if (out == NULL) {
-        perror(j_path);
+    switch (status) {
+    case EMIT_OK:
+        return 0;
+    case EMIT_WRITE:
+        fprintf(stderr, "upl: error: cannot write '%s'\n", j_path);
+        uplog_add_errorf("OTH", 0, "cannot write '%s'", j_path);
+        return 2;
+    case EMIT_ASSEMBLE:
+        fprintf(stderr, "upl: error: the Jasmin assembler failed for '%s'\n", j_path);
+        uplog_add_errorf("JVM", 0, "the Jasmin assembler failed for '%s'", j_path);
+        return 2;
+    case EMIT_JASMIN:
+        /* The emitter already printed its own internal error. */
+        uplog_add_errorf("JVM", 0, "cannot emit Jasmin assembly into '%s'", j_path);
         return 2;
     }
-    status = jasmin_emit_module(code, class_name, out);
-    if (fclose(out) != 0 && status == 0) status = 2;
-    if (status != 0) return 2;
-    if (only_j) return 0;
-    if (jasmin_assemble(j_path, out_dir, jar_path) != 0) return 2;
-    return 0;
+    return 2;
+}
+
+/* Write the compilation results under `root`, one directory per kind:
+
+     <root>/ast/<Name>.ast       when `write_ast`
+     <root>/tac/<Name>.tac
+     <root>/jasmin/<Name>.j      and <Name>.class
+
+   The log is written separately, to <root>/log/<Name>.log. Returns 0 or the
+   exit status to use. */
+static int write_outputs(const char *root, const char *class_name, const Ast *ast,
+                         const TacModule *tac, StackModule *code, int *code_ready,
+                         int write_ast, int only_j, const char *jar_path) {
+    char ast_dir[1100];
+    char tac_dir[1100];
+    char jasmin_dir[1100];
+    char ast_path[1400];
+    char tac_path[1400];
+    char j_path[1400];
+    char message[256];
+    int result = 0;
+
+    snprintf(ast_dir, sizeof(ast_dir), "%s/ast", root);
+    snprintf(tac_dir, sizeof(tac_dir), "%s/tac", root);
+    snprintf(jasmin_dir, sizeof(jasmin_dir), "%s/jasmin", root);
+    snprintf(ast_path, sizeof(ast_path), "%s/%s.ast", ast_dir, class_name);
+    snprintf(tac_path, sizeof(tac_path), "%s/%s.tac", tac_dir, class_name);
+    snprintf(j_path, sizeof(j_path), "%s/%s.j", jasmin_dir, class_name);
+
+    make_output_dir(root);
+    make_output_dir(tac_dir);
+    make_output_dir(jasmin_dir);
+
+    if (write_ast) {
+        make_output_dir(ast_dir);
+        if (!write_ast_dump(ast, ast_path)) {
+            fprintf(stderr, "upl: error: cannot write '%s'\n", ast_path);
+            uplog_add_errorf("OTH", 0, "cannot write '%s'", ast_path);
+            result = 2;
+        }
+    }
+    if (result == 0 && !write_tac_dump(tac, tac_path)) {
+        fprintf(stderr, "upl: error: cannot write '%s'\n", tac_path);
+        uplog_add_errorf("OTH", 0, "cannot write '%s'", tac_path);
+        result = 2;
+    }
+
+    if (result == 0 && !*code_ready) {
+        if (!stackir_build(tac, code, message, sizeof(message))) {
+            fprintf(stderr, "upl: internal error [C02]: %s\n", message);
+            uplog_add_errorf("TAC", 0, "%s", message);
+            result = 2;
+        } else {
+            *code_ready = 1;
+        }
+    }
+
+    if (result == 0) {
+        result = emit_program_or_fail(code, class_name, j_path, jasmin_dir, only_j, jar_path);
+    }
+    return result;
+}
+
+/* Write the compilation log of a run that ends with `status`; the TAC is only
+   reported for a successful compilation. Returns the exit status to use. */
+static int write_log(int status, const char *log_path, const TacModule *tac) {
+    if (log_path[0] == '\0') return status;
+    if (status == 0) {
+        uplog_set_tac(tac);
+        if (uplog_write(log_path, 1)) return 0;
+        fprintf(stderr, "upl: error: cannot write '%s'\n", log_path);
+        return 2;
+    }
+    if (uplog_error_count() == 0) uplog_add_error("OTH", 0, "compilation failed");
+    uplog_write(log_path, 0);
+    return status;
 }
 
 int main(int argc, char **argv) {
@@ -168,8 +203,9 @@ int main(int argc, char **argv) {
     int only_j = 0;
     int no_output = 0;
     int default_mode = 0;
-    int want_log = 0;
-    char log_path[1200];
+    const char *results_root = NULL;
+    char class_name[256];
+    char log_path[1400];
     const char *pass_names[8];
     int pass_name_count = 0;
     TacModule *tac = NULL;
@@ -180,6 +216,7 @@ int main(int argc, char **argv) {
     char default_jar[1024];
 
     memset(&code, 0, sizeof(code));
+    class_name[0] = '\0';
     log_path[0] = '\0';
 
     for (i = 1; i < argc; ++i) {
@@ -251,26 +288,38 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    /* `<compiler> <input.upl>` alone is the assignment-02 batch mode: the four
-       output files are written beside the source. Any option that selects an
-       output form keeps the old behaviour, and --no-output disables the files
-       while still checking the program. */
+    /* `<compiler> <input.upl>` alone is the assignment-02 batch mode: the output
+       files are written under out/ in the current directory. Any option that
+       selects an output form keeps the old behaviour, and --no-output disables
+       the files while still checking the program. */
     default_mode = path != NULL && out_dir == NULL && dump_kind < 0 && !only_j && !pass_stats &&
                    !no_output;
-    want_log = path != NULL && (default_mode || out_dir != NULL);
+    if (default_mode) {
+        results_root = DEFAULT_OUTPUT_ROOT;
+    } else if (out_dir != NULL) {
+        results_root = output_root;
+    }
 
     uplog_reset();
+    if (path != NULL && results_root != NULL) {
+        char log_dir[1100];
+
+        /* The class name decides the output file names, and it differs between
+           the two modes: the default mode keeps the source file name as written,
+           while -o DIR keeps the older capitalised form. */
+        if (default_mode) {
+            jasmin_program_class_name(path, class_name, sizeof(class_name));
+        } else {
+            jasmin_class_name(path, class_name, sizeof(class_name));
+        }
+        snprintf(log_dir, sizeof(log_dir), "%s/log", results_root);
+        snprintf(log_path, sizeof(log_path), "%s/%s.log", log_dir, class_name);
+        make_output_dir(results_root);
+        make_output_dir(log_dir);
+    }
     if (path != NULL) {
         uplog_set_source(path);
         uplog_capture_diagnostics();
-        if (default_mode) {
-            path_sibling(path, ".log", log_path, sizeof(log_path));
-        } else if (out_dir != NULL) {
-            char class_name[256];
-
-            jasmin_class_name(path, class_name, sizeof(class_name));
-            snprintf(log_path, sizeof(log_path), "%s/%s.log", output_root, class_name);
-        }
     }
 
     if (path != NULL) {
@@ -278,8 +327,7 @@ int main(int argc, char **argv) {
         if (yyin == NULL) {
             perror(path);
             uplog_add_errorf("OTH", 0, "cannot open '%s'", path);
-            if (want_log) uplog_write(log_path, 0);
-            return 2;
+            return write_log(2, log_path, NULL);
         }
         diag_set_file(path);
     }
@@ -293,17 +341,16 @@ int main(int argc, char **argv) {
     if (!diag_has_errors()) {
         sema_check(ast_root);
     }
-    /* Semantic analysis is where the table is built, so it is available to the
-       log even when the program is rejected there. */
+    /* Semantic analysis builds the table, so it is available to the log even
+       when the program is rejected there; earlier phases leave it NULL. */
     uplog_set_symbols(symbol_global());
     if (diag_has_errors()) {
         diag_summary();
-        uplog_set_symbols(symbol_global());
-        if (want_log) uplog_write(log_path, 0);
+        result = write_log(1, log_path, NULL);
         ast_free(ast_root);
         symbol_reset();
         if (path != NULL) fclose(yyin);
-        return 1;
+        return result;
     }
 
     tac = tac_generate_module(ast_root);
@@ -311,7 +358,7 @@ int main(int argc, char **argv) {
     /* Invalid IR is rejected before a pass, a dump or the backend sees it. */
     result = 0;
     if (tac == NULL) {
-        if (dump_kind >= 0 || out_dir != NULL || want_log) {
+        if (dump_kind >= 0 || results_root != NULL) {
             fprintf(stderr, "upl: internal error [C02]: cannot generate the TAC\n");
             uplog_add_error("TAC", 0, "cannot generate the three-address code");
             result = 2;
@@ -378,12 +425,7 @@ int main(int argc, char **argv) {
     }
 
     if (result != 0) {
-        if (want_log) {
-            if (uplog_error_count() == 0) {
-                uplog_add_error("OTH", 0, "compilation failed");
-            }
-            uplog_write(log_path, 0);
-        }
+        result = write_log(result, log_path, NULL);
         tac_module_free(tac);
         ast_free(ast_root);
         symbol_reset();
@@ -391,7 +433,7 @@ int main(int argc, char **argv) {
         return result;
     }
 
-    if (dump_kind < 0 && out_dir == NULL) {
+    if (dump_kind < 0 && results_root == NULL) {
         puts("Parse successful. AST:");
         ast_print(ast_root, 0);
     }
@@ -433,133 +475,21 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (result == 0 && out_dir != NULL) {
-        char message[256];
-        char ast_dir[1024];
-        char tac_dir[1024];
-        char jasmin_dir[1024];
-        char ast_path[1200];
-        char tac_path[1200];
-        char class_name[128];
+    if (result == 0 && results_root != NULL) {
+        const char *jar = resolve_jar(argv[0], default_jar, sizeof(default_jar));
 
-        snprintf(ast_dir, sizeof(ast_dir), "%s/ast", output_root);
-        snprintf(tac_dir, sizeof(tac_dir), "%s/tac", output_root);
-        snprintf(jasmin_dir, sizeof(jasmin_dir), "%s/jasmin", output_root);
-        jasmin_class_name(path, class_name, sizeof(class_name));
-        snprintf(ast_path, sizeof(ast_path), "%s/%s.ast", ast_dir, class_name);
-        snprintf(tac_path, sizeof(tac_path), "%s/%s.tac", tac_dir, class_name);
-        make_output_dir(output_root);
-        make_output_dir(ast_dir);
-        make_output_dir(tac_dir);
-        make_output_dir(jasmin_dir);
-        if (!write_ast_dump(ast_root, ast_path) || !write_tac_dump(tac, tac_path)) {
-            fprintf(stderr, "upl: error: cannot write AST/TAC output under '%s'\n", output_root);
-            uplog_add_errorf("OTH", 0, "cannot write AST/TAC output under '%s'", output_root);
+        if (jar == NULL) {
+            fprintf(stderr,
+                    "upl: error: cannot determine executable directory; set UPL_JASMIN_JAR\n");
+            uplog_add_error("JVM", 0, "cannot locate tools/jasmin.jar; set UPL_JASMIN_JAR");
             result = 2;
-        }
-
-        if (result == 0 && !code_ready) {
-            if (!stackir_build(tac, &code, message, sizeof(message))) {
-                fprintf(stderr, "upl: internal error [C02]: %s\n", message);
-                uplog_add_errorf("TAC", 0, "%s", message);
-                result = 2;
-            } else {
-                code_ready = 1;
-            }
-        }
-        if (result == 0) {
-            const char *jar = resolve_jar(argv[0], default_jar, sizeof(default_jar));
-            if (jar == NULL) {
-                fprintf(stderr,
-                        "upl: error: cannot determine executable directory; set UPL_JASMIN_JAR\n");
-                uplog_add_error("JVM", 0,
-                                "cannot locate tools/jasmin.jar; set UPL_JASMIN_JAR");
-                result = 2;
-            } else {
-                result = emit_program(&code, path, jasmin_dir, only_j, jar);
-                if (result != 0) {
-                    uplog_add_errorf("JVM", 0, "cannot emit or assemble '%s'", jasmin_dir);
-                }
-            }
+        } else {
+            result = write_outputs(results_root, class_name, ast_root, tac, &code, &code_ready,
+                                   out_dir != NULL, only_j, jar);
         }
     }
 
-    /* Assignment 02 default mode: <input>.tac, <input>.j and <input>.class in
-       the source directory, with the class named after the source file. */
-    if (result == 0 && default_mode) {
-        char tac_path[1200];
-        char j_path[1200];
-        char class_dir[1024];
-        char class_name[256];
-        char message[256];
-        const char *jar;
-
-        path_sibling(path, ".tac", tac_path, sizeof(tac_path));
-        path_sibling(path, ".j", j_path, sizeof(j_path));
-        path_directory(path, class_dir, sizeof(class_dir));
-        if (class_dir[0] == '\0') snprintf(class_dir, sizeof(class_dir), ".");
-        jasmin_program_class_name(path, class_name, sizeof(class_name));
-
-        if (!write_tac_dump(tac, tac_path)) {
-            fprintf(stderr, "upl: error: cannot write '%s'\n", tac_path);
-            uplog_add_errorf("OTH", 0, "cannot write '%s'", tac_path);
-            result = 2;
-        }
-
-        if (result == 0 && !code_ready) {
-            if (!stackir_build(tac, &code, message, sizeof(message))) {
-                fprintf(stderr, "upl: internal error [C02]: %s\n", message);
-                uplog_add_errorf("TAC", 0, "%s", message);
-                result = 2;
-            } else {
-                code_ready = 1;
-            }
-        }
-
-        if (result == 0) {
-            jar = resolve_jar(argv[0], default_jar, sizeof(default_jar));
-            if (jar == NULL) {
-                fprintf(stderr,
-                        "upl: error: cannot determine executable directory; set UPL_JASMIN_JAR\n");
-                uplog_add_error("JVM", 0,
-                                "cannot locate tools/jasmin.jar; set UPL_JASMIN_JAR");
-                result = 2;
-            } else {
-                switch (emit_flat_program(&code, class_name, j_path, class_dir, jar)) {
-                case EMIT_OK:
-                    break;
-                case EMIT_WRITE:
-                    fprintf(stderr, "upl: error: cannot write '%s'\n", j_path);
-                    uplog_add_errorf("OTH", 0, "cannot write '%s'", j_path);
-                    result = 2;
-                    break;
-                case EMIT_EMIT:
-                    fprintf(stderr, "upl: error: cannot emit Jasmin for '%s'\n", path);
-                    uplog_add_errorf("JVM", 0, "cannot emit Jasmin assembly for '%s'", path);
-                    result = 2;
-                    break;
-                case EMIT_ASSEMBLE:
-                    fprintf(stderr, "upl: error: the Jasmin assembler failed for '%s'\n", j_path);
-                    uplog_add_errorf("JVM", 0, "the Jasmin assembler failed for '%s'", j_path);
-                    result = 2;
-                    break;
-                }
-            }
-        }
-    }
-
-    if (result == 0 && want_log) {
-        uplog_set_tac(tac);
-        if (!uplog_write(log_path, 1)) {
-            fprintf(stderr, "upl: error: cannot write '%s'\n", log_path);
-            result = 2;
-        }
-    } else if (result != 0 && want_log) {
-        if (uplog_error_count() == 0) {
-            uplog_add_error("OTH", 0, "compilation failed");
-        }
-        uplog_write(log_path, 0);
-    }
+    result = write_log(result, log_path, tac);
 
     if (code_ready) stackir_module_free(&code);
     tac_module_free(tac);

@@ -41,26 +41,30 @@ The backend uses the tracked Jasmin 2.4 assembler at `tools/jasmin.jar`. It loca
 ## Compile a file from the command line (assignment 02)
 
 With one source file and no other argument, the compiler compiles the file,
-writes its output beside the source, and exits; no interactive input is needed:
+writes its output into `out/` in the current directory, split by kind, and exits;
+no interactive input is needed:
 
 ```sh
-./upl test01.upl        # writes test01.tac, test01.j, test01.log and test01.class
-java -cp . test01       # runs the generated class
+./upl test01.upl        # writes out/tac/test01.tac, out/jasmin/test01.j,
+                        #        out/jasmin/test01.class and out/log/test01.log
+java -cp out/jasmin test01
 ```
 
 | Output | Contents |
 | --- | --- |
-| `test01.tac` | three-address code |
-| `test01.j` | Jasmin assembly |
-| `test01.log` | compilation log, UTF-8 JSON |
-| `test01.class` | Java bytecode whose class name is `test01` |
+| `out/tac/test01.tac` | three-address code |
+| `out/jasmin/test01.j` | Jasmin assembly |
+| `out/jasmin/test01.class` | Java bytecode whose class name is `test01` |
+| `out/log/test01.log` | compilation log, UTF-8 JSON |
 
-The names come from the input path by replacing the extension, so
-`dir/test02.upl` produces `dir/test02.tac`, `dir/test02.j`, `dir/test02.log` and
-`dir/test02.class`. A class name cannot start with a digit, so a source file such
-as `1a.upl` gets the class name `Upl1a`. The exit status is 0 for a successful
-compilation and non-zero for a failed one. Only the `.log` is written when the
-compilation fails, and a phase that did not produce a result writes `null` in it.
+The four names come from the input file by replacing the extension, so
+`dir/test02.upl` also produces `test02.*` under `out/`, wherever the source lives.
+`out/` and its subdirectories are created when needed and reused between runs. A
+class name cannot start with a digit, so a source file such as `1a.upl` gets the
+class name `Upl1a`. The exit status is 0 for a successful compilation and
+non-zero for a failed one. Only the log is written when the compilation fails,
+and a phase that did not produce a result writes `null` in it. The default mode
+prints nothing on success; use `--no-output` to see the AST on the terminal.
 
 The `.log` file is JSON with five fields:
 
@@ -94,8 +98,9 @@ them all, and a program rejected there still reports the symbol table it built:
 ```
 
 `--no-output` runs the same front-end checks and prints the AST without writing
-these four files, and `-o DIR` keeps the older `ast/`, `tac/` and `jasmin/` layout
-(it also writes `DIR/<Name>.log`).
+any file. `-o DIR` writes the same four kinds under `DIR` instead of `out` and
+additionally dumps `DIR/ast/<Name>.ast`; its class name keeps the older
+capitalised form, so `examples/valid.upl` gives `DIR/jasmin/Valid.class`.
 
 ## Run examples
 
@@ -111,7 +116,7 @@ these four files, and `-o DIR` keeps the older `ast/`, `tac/` and `jasmin/` layo
 ./upl examples/invalid_identifier.upl
 ```
 
-The valid examples cover declarations, operator precedence and parentheses, comparisons, nested `if/then/else`, `do/while`, `for`, comments, identifier rules, function definitions with calls and recursion. Every AST node is printed with its source position as `[line:column]`. `invalid.upl` shows syntax errors; `invalid_identifier.upl` shows the lexer rejecting an identifier with digits before a later letter. By default the program prints the AST and writes the four assignment-02 output files beside the source; `--no-output` skips the files, `--tac` prints the TAC instead, and `-o DIR` emits JVM bytecode into `DIR` and assembles it.
+The valid examples cover declarations, operator precedence and parentheses, comparisons, nested `if/then/else`, `do/while`, `for`, comments, identifier rules, function definitions with calls and recursion. Every AST node is printed with its source position as `[line:column]`. `invalid.upl` shows syntax errors; `invalid_identifier.upl` shows the lexer rejecting an identifier with digits before a later letter. By default the program compiles into `out/` and prints nothing; `--no-output` checks the program and prints the AST, `--tac` prints the TAC instead, and `-o DIR` emits JVM bytecode into `DIR` and assembles it.
 
 On Windows, use `upl.exe` in place of `./upl` if needed. The invalid example demonstrates line-numbered diagnostics.
 
@@ -139,13 +144,14 @@ Given a UPL source file, the compiler can show each intermediate form or write J
 # Write Jasmin and assemble it into a JVM class
 ./upl -o out examples/arithmetic.upl
 # Outputs: out/ast/Arithmetic.ast, out/tac/Arithmetic.tac,
-#          out/jasmin/Arithmetic.j and out/jasmin/Arithmetic.class
+#          out/jasmin/Arithmetic.j, out/jasmin/Arithmetic.class
+#          and out/log/Arithmetic.log
 
 # Run the generated class
 java -cp out/jasmin Arithmetic
 ```
 
-The output root has three subdirectories: `ast/` for the AST dump, `tac/` for TAC, and `jasmin/` for `.j` and `.class` files; the JSON compilation log `DIR/<Name>.log` is written there too. The class name is derived from the source filename (`arithmetic.upl` becomes `Arithmetic`). The Jasmin assembler must be available at `tools/jasmin.jar` beside `upl`, or set `UPL_JASMIN_JAR` to its path. The Java command runs the generated class; `javac` is not used.
+The output root has four subdirectories, one per kind: `ast/` for the AST dump, `tac/` for TAC, `jasmin/` for `.j` and `.class` files, and `log/` for the JSON compilation log `DIR/log/<Name>.log`. The class name is derived from the source filename (`arithmetic.upl` becomes `Arithmetic`). The Jasmin assembler must be available at `tools/jasmin.jar` beside `upl`, or set `UPL_JASMIN_JAR` to its path. The Java command runs the generated class; `javac` is not used.
 
 To inspect how optimization changes TAC or generated output, pass an optimization level before the source file:
 
@@ -169,9 +175,9 @@ To inspect how optimization changes TAC or generated output, pass an optimizatio
 - `--dump-cfg` prints the control-flow graph of the code as Graphviz DOT instead of the AST: one basic block per node, labelled with its quads and terminator, and an edge per successor labelled `true`, `false`, `goto` or `fallthrough`. A block no path reaches is drawn with `style=dashed`.
 - `-O0` runs no pass, `-O1` folds constants in the TAC before it is printed or emitted, and `-O2` runs folding, constant propagation, copy propagation, CSE and DCE in that order. A folded constant temporary is replaced at its uses and the assignment that only defined it is removed; a temporary assigned inside `&&` or `||` is left alone because it is assigned twice. `-O` is kept as an alias for `-O1`, so the existing `tests/opt/` goldens are unchanged.
 - `--pass=NAME` runs exactly the named passes in command-line order and overrides the level; it can be repeated up to eight times. The names are `fold-const`, `const-prop`, `copy-prop`, `cse` and `dce`; an unknown name is an error with exit status 2. Optimizations never remove `print`, a call or the division in `x / 0`, which must still throw, and `doc/OPTIMIZATION_DESIGN.md` gives the correctness argument for each pass.
-- `-o DIR` writes `DIR/ast/<Name>.ast`, `DIR/tac/<Name>.tac`, `DIR/jasmin/<Name>.j`, and assembles `DIR/jasmin/<Name>.class`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directories are created if needed.
+- `-o DIR` writes `DIR/ast/<Name>.ast`, `DIR/tac/<Name>.tac`, `DIR/jasmin/<Name>.j`, assembles `DIR/jasmin/<Name>.class` and writes `DIR/log/<Name>.log`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directories are created if needed.
 - `--emit-j` stops after writing the `.j` file and does not assemble it.
-- `--no-output` keeps the default output files off disk, for a check that should not write beside the source; printing and exit status are unchanged.
+- `--no-output` keeps the default output files off disk, for a check that should not write `out/`; printing and exit status are unchanged.
 
 ```sh
 ./upl --tac examples/valid.upl
@@ -231,7 +237,7 @@ sh tests/ir/run-tests.sh
 sh tests/optimization/run-tests.sh
 ```
 
-`tests/output/` checks the assignment-02 command-line contract: each case is compiled with no option but the source path, the four output files must appear beside it, the log is validated as JSON (status, error codes and lines, symbols, quadruples), the class must be named after the file, and successful cases are run with `java`:
+`tests/output/` checks the assignment-02 command-line contract: each case is compiled with no option but the source path, the four output files must appear under `out/tac`, `out/jasmin` and `out/log` (and nowhere beside the source), the log is validated as JSON (status, error codes and lines, symbols, quadruples), the class must be named after the file, and successful cases are run with `java -cp out/jasmin`:
 
 ```sh
 python3 tests/output/run_tests.py
