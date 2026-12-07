@@ -4,3 +4,6 @@ upl.exe
 parser.tab.c
 parser.tab.h
 scanner.c
+*.class
+/out/
+/spike/out/

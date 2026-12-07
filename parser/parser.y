@@ -244,6 +244,14 @@ static const char *syntax_code(const char *message) {
 
 void yyerror(const char *message) {
     const char *body = message;
+    char friendly[256];
+    const char *tokens[] = {"BEGIN_UPL", "END_UPL", "INT_TYPE", "BOOL_TYPE", "IF", "THEN",
+                            "ELSE", "DO", "WHILE", "FOR", "PRINT", "RETURN", "IDENTIFIER",
+                            "INTEGER_LITERAL", "TRUE", "FALSE"};
+    const char *names[] = {"'begin'", "'end'", "'int'", "'bool'", "'if'", "'then'", "'else'",
+                           "'do'", "'while'", "'for'", "'print'", "'return'", "identifier",
+                           "integer", "'true'", "'false'"};
+    size_t token_index;
 
     if (yychar == INVALID) return;
     if (strncmp(body, "syntax error, ", 14) == 0) {
@@ -251,5 +259,20 @@ void yyerror(const char *message) {
     } else if (strcmp(body, "syntax error") == 0) {
         body = "unexpected input";
     }
-    diag_error(DIAG_SYNTAX, yylloc.first_line, yylloc.first_column, syntax_code(message), "%s", body);
+    snprintf(friendly, sizeof(friendly), "%s", body);
+    for (token_index = 0; token_index < sizeof(tokens) / sizeof(tokens[0]); ++token_index) {
+        char needle[64];
+        char *at;
+        snprintf(needle, sizeof(needle), " %s", tokens[token_index]);
+        at = strstr(friendly, needle);
+        if (at != NULL) {
+            char replaced[256];
+            const size_t prefix = (size_t)(at - friendly) + 1;
+            snprintf(replaced, sizeof(replaced), "%.*s%s%s", (int)prefix, friendly,
+                     names[token_index], at + strlen(needle));
+            snprintf(friendly, sizeof(friendly), "%s", replaced);
+        }
+    }
+    diag_error(DIAG_SYNTAX, yylloc.first_line, yylloc.first_column, syntax_code(message), "%s",
+               friendly);
 }

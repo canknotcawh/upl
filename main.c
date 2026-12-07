@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -42,7 +43,7 @@ static void make_output_dir(const char *path) {
 /* Emit <out_dir>/<Name>.j and, unless `only_j`, assemble it into
    <out_dir>/<Name>.class. The class name comes from the source file name. */
 static int emit_program(const StackModule *code, const char *source, const char *out_dir,
-                        int only_j) {
+                        int only_j, const char *jar_path) {
     char class_name[128];
     char j_path[1024];
     FILE *out;
@@ -60,7 +61,7 @@ static int emit_program(const StackModule *code, const char *source, const char 
     if (fclose(out) != 0 && status == 0) status = 2;
     if (status != 0) return 2;
     if (only_j) return 0;
-    if (jasmin_assemble(j_path, out_dir, "tools/jasmin.jar") != 0) return 2;
+    if (jasmin_assemble(j_path, out_dir, jar_path) != 0) return 2;
     return 0;
 }
 
@@ -79,6 +80,7 @@ int main(int argc, char **argv) {
     int code_ready = 0;
     int result;
     int i;
+    char default_jar[1024];
 
     memset(&code, 0, sizeof(code));
 
@@ -299,7 +301,19 @@ int main(int argc, char **argv) {
                 code_ready = 1;
             }
         }
-        if (result == 0) result = emit_program(&code, path, out_dir, only_j);
+        if (result == 0) {
+            const char *jar = getenv("UPL_JASMIN_JAR");
+            if (jar == NULL || jar[0] == '\0') {
+                if (!jasmin_default_jar_path(argv[0], default_jar, sizeof(default_jar))) {
+                    fprintf(stderr, "upl: error: cannot determine executable directory; set UPL_JASMIN_JAR\n");
+                    result = 2;
+                } else {
+                    result = emit_program(&code, path, out_dir, only_j, default_jar);
+                }
+            } else {
+                result = emit_program(&code, path, out_dir, only_j, jar);
+            }
+        }
     }
 
     if (code_ready) stackir_module_free(&code);

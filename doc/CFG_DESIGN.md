@@ -46,7 +46,7 @@ typedef struct {
 - **Successors.** At most two, in a fixed order: the jump target first (when one resolves), then the fall-through block (the next block, when it exists). A block that falls off the end of the program has no successor.
 - **Predecessors.** A separate array per block, filled after all edges exist, in ascending block order. Reachability is a breadth-first walk from block 0, stored as a flag per block.
 
-`Cfg` holds a list of functions. `cfg_build` creates the first function (named `main`), and `cfg_add_function` appends another. That keeps the representation ready for function TAC, which does not exist yet (section 7).
+`Cfg` holds a list of functions. The TAC module builder creates one CFG function for `main` and each user-defined function.
 
 ## 2. Construction from TAC
 

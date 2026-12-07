@@ -1,7 +1,7 @@
 #!/bin/sh
 # IR unit tests: the validator, the pass manager contracts and the dumps. The
 # same runner compares `--dump-ir tac|cfg` with the existing `--tac` and
-# `--dump-cfg` flags, and checks that `--dump-ir stack` is refused.
+# `--dump-cfg` flags, and checks that `--dump-ir stack` produces Stack IR.
 set -u
 
 cd "$(dirname "$0")/../.." || exit 1
@@ -67,12 +67,11 @@ for input in tests/cfg/straight_line.upl tests/cfg/if_else.upl tests/cfg/loops.u
     pass "$name: IR dumps"
 done
 
-if ./upl --dump-ir stack tests/cfg/straight_line.upl >"$tmp/stack.out" 2>"$tmp/stack.err"; then
-    fail "stack IR is refused"
-elif ! grep -q "not implemented" "$tmp/stack.err"; then
-    fail "stack IR message"
+if ./upl --dump-ir stack tests/cfg/straight_line.upl >"$tmp/stack.out" 2>"$tmp/stack.err" &&
+    grep -q '^\.method main' "$tmp/stack.out"; then
+    pass "stack IR is dumped"
 else
-    pass "stack IR is refused"
+    fail "stack IR is dumped"
 fi
 
 if ./upl --pass-stats -O tests/cfg/straight_line.upl >"$tmp/stats.out" 2>"$tmp/stats.err" &&

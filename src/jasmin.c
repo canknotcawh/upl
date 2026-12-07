@@ -4,6 +4,52 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <limits.h>
+#include <unistd.h>
+#endif
+
+int jasmin_default_jar_path(const char *argv0, char *buffer, size_t size) {
+    char executable[PATH_MAX];
+    char *slash;
+    size_t length;
+
+    if (buffer == NULL || size == 0) return 0;
+#ifdef _WIN32
+    length = (size_t)GetModuleFileNameA(NULL, executable, (DWORD)sizeof(executable));
+    if (length == 0 || length >= sizeof(executable)) return 0;
+#else
+    if (argv0 != NULL && argv0[0] == '/') {
+        length = strlen(argv0);
+        if (length >= sizeof(executable)) return 0;
+        memcpy(executable, argv0, length + 1);
+    } else {
+        char cwd[PATH_MAX];
+        if (getcwd(cwd, sizeof(cwd)) == NULL) return 0;
+        if (argv0 == NULL || strchr(argv0, '/') == NULL) {
+            if (snprintf(executable, sizeof(executable), "%s/%s", cwd,
+                         argv0 == NULL ? "upl" : argv0) >= (int)sizeof(executable)) return 0;
+        } else if (snprintf(executable, sizeof(executable), "%s/%s", cwd, argv0) >=
+                   (int)sizeof(executable)) return 0;
+    }
+#endif
+    slash = strrchr(executable, '/');
+#ifdef _WIN32
+    {
+        char *backslash = strrchr(executable, '\\');
+        if (backslash != NULL && (slash == NULL || backslash > slash)) slash = backslash;
+    }
+#endif
+    if (slash == NULL) return 0;
+    *slash = '\0';
+#ifdef _WIN32
+    return snprintf(buffer, size, "%s\\tools\\jasmin.jar", executable) < (int)size;
+#else
+    return snprintf(buffer, size, "%s/tools/jasmin.jar", executable) < (int)size;
+#endif
+}
 
 static void internal_error(const char *code, const char *format, ...) {
     va_list args;

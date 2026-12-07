@@ -36,7 +36,7 @@ make
 
 The build creates `upl` (or `upl.exe` under MinGW).
 
-The backend also needs the Jasmin 2.4 assembler at `tools/jasmin.jar`; it is not committed. `tools/README.md` gives the download command and the SHA-256 of `jasmin-2.4.zip`, and `make` does not fetch it.
+The backend uses the tracked Jasmin 2.4 assembler at `tools/jasmin.jar`. It locates the jar beside the `upl` executable, so compilation works from another current directory. Set `UPL_JASMIN_JAR` to override its location.
 
 ## Run examples
 
@@ -64,9 +64,9 @@ On Windows, use `upl.exe` in place of `./upl` if needed. The invalid example dem
 
 - `--dump-sym` prints the symbol table built by `semantic/`: each scope with its functions and variables, their types, JVM local slots, and declaration positions.
 - `--tac` prints the three-address code instead of the AST.
-- `--dump-ir KIND` prints a deterministic IR dump: `tac`, `cfg`, or `stack` (which this phase refuses because the Stack IR does not exist yet). `--tac` and `--dump-cfg` are the same as `--dump-ir tac` and `--dump-ir cfg`, and `tests/ir/run-tests.sh` diffs them.
+- `--dump-ir KIND` prints a deterministic IR dump: `tac`, `cfg`, or `stack`. `--tac` and `--dump-cfg` are the same as `--dump-ir tac` and `--dump-ir cfg`, and `tests/ir/run-tests.sh` diffs them.
 - `--pass-stats` prints one line per executed pass: `pass NAME: instructions=A->B removed=R folded=F temps=A->B blocks=A->B changed=C`. The counts are IR elements, not timings; `tests/optimization/run-tests.sh` checks that two `-O2` runs print the same lines.
-- `--dump-cfg` prints the control-flow graph of that code as Graphviz DOT instead of the AST: one basic block per node, labelled with its quads and terminator, and an edge per successor labelled `true`, `false`, `goto` or `fallthrough`. Combine it with `--tac` to print both. A block no path reaches is drawn with `style=dashed`. Function bodies are not in the TAC yet (see `doc/CFG_DESIGN.md`), so the graph holds the program's main code.
+- `--dump-cfg` prints the control-flow graph of the code as Graphviz DOT instead of the AST: one basic block per node, labelled with its quads and terminator, and an edge per successor labelled `true`, `false`, `goto` or `fallthrough`. A block no path reaches is drawn with `style=dashed`.
 - `-O0` runs no pass, `-O1` folds constants in the TAC before it is printed or emitted, and `-O2` runs folding, constant propagation, copy propagation, CSE and DCE in that order. A folded constant temporary is replaced at its uses and the assignment that only defined it is removed; a temporary assigned inside `&&` or `||` is left alone because it is assigned twice. `-O` is kept as an alias for `-O1`, so the existing `tests/opt/` goldens are unchanged.
 - `--pass=NAME` runs exactly the named passes in command-line order and overrides the level; it can be repeated up to eight times. The names are `fold-const`, `const-prop`, `copy-prop`, `cse` and `dce`; an unknown name is an error with exit status 2. Optimizations never remove `print`, a call or the division in `x / 0`, which must still throw, and `doc/OPTIMIZATION_DESIGN.md` gives the correctness argument for each pass.
 - `-o DIR` writes `DIR/<Name>.j` and assembles `DIR/<Name>.class`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directory is created if it does not exist.

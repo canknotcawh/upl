@@ -15,6 +15,7 @@ int jasmin_emit_module(const StackModule *code, const char *class_name, FILE *ou
 /* Run `java -jar <jar_path> -d <out_dir> <j_path>`. Returns 0 on success and 1
    when the command fails or cannot be started. */
 int jasmin_assemble(const char *j_path, const char *out_dir, const char *jar_path);
+int jasmin_default_jar_path(const char *argv0, char *buffer, size_t size);
 
 /* Class name derived from a source path; the rule is documented above the
    definition in src/jasmin.c. */

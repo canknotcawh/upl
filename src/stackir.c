@@ -948,9 +948,16 @@ int stackir_allocate(StackMethod *method, char *message, size_t size) {
             for (left = 0; left < count; ++left) {
                 int right;
 
-                if (!bit_test(live_in[index], left) && !bit_test(live_out[index], left)) continue;
+                /* A store writes the JVM slot even when its destination dies
+                   immediately. Keep it from sharing with every value live
+                   after the store, or the write can clobber that value. */
+                if (!bit_test(live_in[index], left) && !bit_test(live_out[index], left) &&
+                    !(method->instrs[index].op == SIR_STORE &&
+                      method->instrs[index].local == left)) continue;
                 for (right = left + 1; right < count; ++right) {
-                    if (!bit_test(live_in[index], right) && !bit_test(live_out[index], right)) {
+                    if (!bit_test(live_in[index], right) && !bit_test(live_out[index], right) &&
+                        !(method->instrs[index].op == SIR_STORE &&
+                          method->instrs[index].local == right)) {
                         continue;
                     }
                     conflict[(size_t)left * (size_t)count + (size_t)right] = 1;

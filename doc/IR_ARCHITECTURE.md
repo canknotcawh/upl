@@ -104,9 +104,9 @@ A program is valid when all of these hold; `ir_validate` checks them and reports
 |---|---|---|
 | `IR_TEXT_TAC` | the TAC as `--tac` prints it | deterministic, suitable for goldens |
 | `IR_TEXT_CFG` | the DOT the CFG dumper writes | deterministic, one cluster per function |
-| `IR_TEXT_STACK` | — | refused: the Stack IR does not exist in this phase |
+| `IR_TEXT_STACK` | `stackir_dump` | prints the lowered JVM-oriented Stack IR |
 
-The dumps are deterministic: instructions are printed in index order, blocks in id order, and functions in program order. `--dump-ir tac` and `--dump-ir cfg` print exactly what `--tac` and `--dump-cfg` print, and `tests/ir/run-tests.sh` diffs them. The Stack IR kind has a defined interface and a clear refusal, so a future phase adds the dump without changing the callers.
+The dumps are deterministic: instructions are printed in index order, blocks in id order, and functions in program order. `--dump-ir tac` and `--dump-ir cfg` print exactly what `--tac` and `--dump-cfg` print, while `--dump-ir stack` prints Stack IR.
 
 ## 10. Compatibility
 

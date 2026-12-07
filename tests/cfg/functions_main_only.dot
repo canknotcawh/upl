@@ -4,4 +4,9 @@ digraph upl {
         label="main";
         f0b0 [label="B0:\l    t0 = call one, 0\l    a@0 = t0\l    print a@0\l"];
     }
+    subgraph cluster_1 {
+        label="one";
+        f1b0 [label="B0:\l    return 1\l"];
+        f1b1 [label="B1:\l    return 0\l", style=dashed];
+    }
 }

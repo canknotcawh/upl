@@ -1,0 +1,5 @@
+begin
+    int c = 3;
+    int unused = c * 100;
+    print(c);
+end

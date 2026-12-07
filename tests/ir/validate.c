@@ -538,9 +538,9 @@ static void test_dumps(void) {
     }
 
     if (ir_dump(&program, IR_TEXT_STACK, stdout, message, sizeof(message)) == 0) {
-        report("Stack IR is refused", 0, "dumped a missing IR");
+        report("Stack IR is dumped", 0, "dumped a missing IR");
     } else {
-        report("Stack IR is refused", message[0] != '\0', message);
+        report("Stack IR is dumped", message[0] != '\0', message);
     }
 }
 
