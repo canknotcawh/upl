@@ -40,8 +40,21 @@ static void make_output_dir(const char *path) {
 #endif
 }
 
-/* Emit <out_dir>/<Name>.j and, unless `only_j`, assemble it into
-   <out_dir>/<Name>.class. The class name comes from the source file name. */
+static int write_ast_dump(const Ast *root, const char *path) {
+    FILE *out = fopen(path, "w");
+    if (out == NULL) return 0;
+    ast_fprint(out, root, 0);
+    return fclose(out) == 0;
+}
+
+static int write_tac_dump(const TacModule *module, const char *path) {
+    FILE *out = fopen(path, "w");
+    if (out == NULL) return 0;
+    tac_print_module(module, out);
+    return fclose(out) == 0;
+}
+
+/* Emit Jasmin and class files into the jasmin output directory. */
 static int emit_program(const StackModule *code, const char *source, const char *out_dir,
                         int only_j, const char *jar_path) {
     char class_name[128];
@@ -68,6 +81,7 @@ static int emit_program(const StackModule *code, const char *source, const char 
 int main(int argc, char **argv) {
     const char *path = NULL;
     const char *out_dir = NULL;
+    const char *output_root = "out";
     int dump_sym = 0;
     int dump_kind = -1;
     int pass_stats = 0;
@@ -128,7 +142,8 @@ int main(int argc, char **argv) {
                 usage(argv[0]);
                 return 2;
             }
-            out_dir = argv[++i];
+            output_root = argv[++i];
+            out_dir = output_root;
         } else if (strcmp(argv[i], "--emit-j") == 0) {
             only_j = 1;
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -292,8 +307,29 @@ int main(int argc, char **argv) {
 
     if (result == 0 && out_dir != NULL) {
         char message[256];
+        char ast_dir[1024];
+        char tac_dir[1024];
+        char jasmin_dir[1024];
+        char ast_path[1200];
+        char tac_path[1200];
+        char class_name[128];
 
-        if (!code_ready) {
+        snprintf(ast_dir, sizeof(ast_dir), "%s/ast", output_root);
+        snprintf(tac_dir, sizeof(tac_dir), "%s/tac", output_root);
+        snprintf(jasmin_dir, sizeof(jasmin_dir), "%s/jasmin", output_root);
+        jasmin_class_name(path, class_name, sizeof(class_name));
+        snprintf(ast_path, sizeof(ast_path), "%s/%s.ast", ast_dir, class_name);
+        snprintf(tac_path, sizeof(tac_path), "%s/%s.tac", tac_dir, class_name);
+        make_output_dir(output_root);
+        make_output_dir(ast_dir);
+        make_output_dir(tac_dir);
+        make_output_dir(jasmin_dir);
+        if (!write_ast_dump(ast_root, ast_path) || !write_tac_dump(tac, tac_path)) {
+            fprintf(stderr, "upl: error: cannot write AST/TAC output under '%s'\n", output_root);
+            result = 2;
+        }
+
+        if (result == 0 && !code_ready) {
             if (!stackir_build(tac, &code, message, sizeof(message))) {
                 fprintf(stderr, "upl: internal error [C02]: %s\n", message);
                 result = 2;
@@ -308,10 +344,10 @@ int main(int argc, char **argv) {
                     fprintf(stderr, "upl: error: cannot determine executable directory; set UPL_JASMIN_JAR\n");
                     result = 2;
                 } else {
-                    result = emit_program(&code, path, out_dir, only_j, default_jar);
+                    result = emit_program(&code, path, jasmin_dir, only_j, default_jar);
                 }
             } else {
-                result = emit_program(&code, path, out_dir, only_j, jar);
+                result = emit_program(&code, path, jasmin_dir, only_j, jar);
             }
         }
     }

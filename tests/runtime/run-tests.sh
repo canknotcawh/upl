@@ -30,11 +30,11 @@ for source in tests/runtime/integer/*.upl; do
     opt=""
     opt_status=1
     if "$root/upl" -o "$temp/plain" "$source" >/dev/null 2>&1; then
-        plain=$(java -cp "$temp/plain" "$class" 2>"$temp/plain.err")
+        plain=$(java -cp "$temp/plain/jasmin" "$class" 2>"$temp/plain.err")
         plain_status=$?
     fi
     if "$root/upl" -O -o "$temp/opt" "$source" >/dev/null 2>&1; then
-        opt=$(java -cp "$temp/opt" "$class" 2>"$temp/opt.err")
+        opt=$(java -cp "$temp/opt/jasmin" "$class" 2>"$temp/opt.err")
         opt_status=$?
     fi
 

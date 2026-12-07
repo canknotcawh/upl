@@ -22,7 +22,7 @@ for source in tests/codegen/*.upl; do
     output=""
     status=1
     if "$root/upl" -o "$temp" "$source" >/dev/null 2>&1; then
-        output=$(java -cp "$temp" "$class" 2>/dev/null)
+        output=$(java -cp "$temp/jasmin" "$class" 2>/dev/null)
         status=$?
     fi
 

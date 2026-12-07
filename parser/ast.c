@@ -59,34 +59,36 @@ const char *ast_kind_name(AstKind kind) {
     return names[kind];
 }
 
-static void print_indent(int depth) {
+static void print_indent(FILE *out, int depth) {
     int i;
-    for (i = 0; i < depth; ++i) printf("  ");
+    for (i = 0; i < depth; ++i) fputs("  ", out);
 }
 
-void ast_print(const Ast *node, int depth) {
+void ast_fprint(FILE *out, const Ast *node, int depth) {
     while (node != NULL) {
-        print_indent(depth);
-        printf("%s", ast_kind_name(node->kind));
-        if (node->text != NULL) printf(" (%s)", node->text);
-        if (node->kind == AST_INTEGER) printf(" (%ld)", node->integer);
-        if (node->line > 0) printf(" [%d:%d]", node->line, node->col);
-        putchar('\n');
+        print_indent(out, depth);
+        fprintf(out, "%s", ast_kind_name(node->kind));
+        if (node->text != NULL) fprintf(out, " (%s)", node->text);
+        if (node->kind == AST_INTEGER) fprintf(out, " (%ld)", node->integer);
+        if (node->line > 0) fprintf(out, " [%d:%d]", node->line, node->col);
+        fputc('\n', out);
         if (node->left != NULL) {
-            print_indent(depth + 1); puts("left:");
-            ast_print(node->left, depth + 2);
+            print_indent(out, depth + 1); fputs("left:\n", out);
+            ast_fprint(out, node->left, depth + 2);
         }
         if (node->middle != NULL) {
-            print_indent(depth + 1); puts("middle:");
-            ast_print(node->middle, depth + 2);
+            print_indent(out, depth + 1); fputs("middle:\n", out);
+            ast_fprint(out, node->middle, depth + 2);
         }
         if (node->right != NULL) {
-            print_indent(depth + 1); puts("right:");
-            ast_print(node->right, depth + 2);
+            print_indent(out, depth + 1); fputs("right:\n", out);
+            ast_fprint(out, node->right, depth + 2);
         }
         node = node->next;
     }
 }
+
+void ast_print(const Ast *node, int depth) { ast_fprint(stdout, node, depth); }
 
 void ast_free(Ast *node) {
     while (node != NULL) {

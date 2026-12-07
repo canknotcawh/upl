@@ -20,7 +20,7 @@ Get-ChildItem -Path (Join-Path $PSScriptRoot "*.upl") | Sort-Object Name | ForEa
     $status = 1
     & (Join-Path $root "upl") -o $temp $_.FullName | Out-Null
     if ($LASTEXITCODE -eq 0) {
-        $output = (& java -cp $temp $class 2>$null) -join "`n"
+        $output = (& java -cp (Join-Path $temp 'jasmin') $class 2>$null) -join "`n"
         $status = $LASTEXITCODE
     }
 

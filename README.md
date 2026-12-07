@@ -56,6 +56,47 @@ The valid examples cover declarations, operator precedence and parentheses, comp
 
 On Windows, use `upl.exe` in place of `./upl` if needed. The invalid example demonstrates line-numbered diagnostics.
 
+## Generate compiler output
+
+Build the compiler first:
+
+```sh
+make
+```
+
+Given a UPL source file, the compiler can show each intermediate form or write JVM output:
+
+```sh
+# Show three-address code (TAC) in the terminal
+./upl --tac examples/arithmetic.upl
+
+# Show the JVM-oriented Stack IR
+./upl --dump-ir stack examples/arithmetic.upl
+
+# Write Jasmin assembly only
+./upl --emit-j -o out examples/arithmetic.upl
+# Output: out/jasmin/Arithmetic.j
+
+# Write Jasmin and assemble it into a JVM class
+./upl -o out examples/arithmetic.upl
+# Outputs: out/ast/Arithmetic.ast, out/tac/Arithmetic.tac,
+#          out/jasmin/Arithmetic.j and out/jasmin/Arithmetic.class
+
+# Run the generated class
+java -cp out/jasmin Arithmetic
+```
+
+The output root has three subdirectories: `ast/` for the AST dump, `tac/` for TAC, and `jasmin/` for `.j` and `.class` files. The class name is derived from the source filename (`arithmetic.upl` becomes `Arithmetic`). The Jasmin assembler must be available at `tools/jasmin.jar` beside `upl`, or set `UPL_JASMIN_JAR` to its path. The Java command runs the generated class; `javac` is not used.
+
+To inspect how optimization changes TAC or generated output, pass an optimization level before the source file:
+
+```sh
+./upl -O0 --tac examples/arithmetic.upl  # no optimization
+./upl -O1 --tac examples/arithmetic.upl  # constant folding
+./upl -O2 --tac examples/arithmetic.upl  # all optimization passes
+./upl -O2 -o out examples/arithmetic.upl
+```
+
 ## Command line
 
 ```sh
@@ -69,15 +110,15 @@ On Windows, use `upl.exe` in place of `./upl` if needed. The invalid example dem
 - `--dump-cfg` prints the control-flow graph of the code as Graphviz DOT instead of the AST: one basic block per node, labelled with its quads and terminator, and an edge per successor labelled `true`, `false`, `goto` or `fallthrough`. A block no path reaches is drawn with `style=dashed`.
 - `-O0` runs no pass, `-O1` folds constants in the TAC before it is printed or emitted, and `-O2` runs folding, constant propagation, copy propagation, CSE and DCE in that order. A folded constant temporary is replaced at its uses and the assignment that only defined it is removed; a temporary assigned inside `&&` or `||` is left alone because it is assigned twice. `-O` is kept as an alias for `-O1`, so the existing `tests/opt/` goldens are unchanged.
 - `--pass=NAME` runs exactly the named passes in command-line order and overrides the level; it can be repeated up to eight times. The names are `fold-const`, `const-prop`, `copy-prop`, `cse` and `dce`; an unknown name is an error with exit status 2. Optimizations never remove `print`, a call or the division in `x / 0`, which must still throw, and `doc/OPTIMIZATION_DESIGN.md` gives the correctness argument for each pass.
-- `-o DIR` writes `DIR/<Name>.j` and assembles `DIR/<Name>.class`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directory is created if it does not exist.
+- `-o DIR` writes `DIR/ast/<Name>.ast`, `DIR/tac/<Name>.tac`, `DIR/jasmin/<Name>.j`, and assembles `DIR/jasmin/<Name>.class`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directories are created if needed.
 - `--emit-j` stops after writing the `.j` file and does not assemble it.
 
 ```sh
 ./upl --tac examples/valid.upl
 ./upl --dump-cfg tests/cfg/if_else.upl | dot -Tsvg -o if_else.svg
 ./upl -o out examples/valid.upl
-java -cp out Valid
-javap -c -v out/Valid.class
+java -cp out/jasmin Valid
+javap -c -v out/jasmin/Valid.class
 ```
 
 The last two commands run the generated class and disassemble it; `javap` must show the `.limit stack`/`.limit locals` values that `upl` wrote, and no `javac` is involved. Diagnostics use stable codes (`L*` lexical, `S*` syntax, `E*` semantic) and quote the offending source line.

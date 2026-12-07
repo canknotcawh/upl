@@ -51,7 +51,7 @@ compile_and_run() {
         STATUS=99
         return 1
     fi
-    OUT=$(java -cp "$dir" "$class" 2>"$tmp/java.err")
+    OUT=$(java -cp "$dir/jasmin" "$class" 2>"$tmp/java.err")
     STATUS=$?
     return 0
 }

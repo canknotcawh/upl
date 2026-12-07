@@ -35,11 +35,11 @@ for source in tests/opt/*.upl; do
     opt=""
     opt_status=1
     if "$root/upl" -o "$temp/plain" "$source" >/dev/null 2>&1; then
-        plain=$(java -cp "$temp/plain" "$class" 2>/dev/null)
+        plain=$(java -cp "$temp/plain/jasmin" "$class" 2>/dev/null)
         plain_status=$?
     fi
     if "$root/upl" -O -o "$temp/opt" "$source" >/dev/null 2>&1; then
-        opt=$(java -cp "$temp/opt" "$class" 2>/dev/null)
+        opt=$(java -cp "$temp/opt/jasmin" "$class" 2>/dev/null)
         opt_status=$?
     fi
 
