@@ -17,6 +17,7 @@ typedef struct {
     int id;           /* VAR: slot, TEMP: temporary number, LABEL: label number */
     long value;       /* CONST */
     const char *name; /* VAR: symbol name, CALL: callee; owned by symbol.c */
+    int uid;          /* VAR of a declared variable: its symbol id (vN), else 0 */
 } Operand;
 
 typedef enum {

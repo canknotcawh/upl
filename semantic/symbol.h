@@ -17,6 +17,7 @@ typedef struct Param {
 typedef struct Sym {
     char *name;
     SymKind kind;
+    int uid;          /* 1-based id inside its kind (variables v1.., functions f1..) */
     Type type;        /* variable type, or function return type */
     Param *params;    /* NULL for variables */
     int slot;         /* JVM local slot, -1 when not assigned */
@@ -33,6 +34,7 @@ typedef struct Scope {
     struct Scope *last_child;
     struct Scope *next_sibling;
     int depth;
+    int index; /* 0 for the global scope, then one number per scope created */
     int next_slot;
     char label[64];
 } Scope;

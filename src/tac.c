@@ -24,6 +24,7 @@ static Operand make_operand(OperandKind kind, Type type, int id, long value, con
     operand.id = id;
     operand.value = value;
     operand.name = name;
+    operand.uid = 0;
     return operand;
 }
 
@@ -36,8 +37,11 @@ static Operand const_operand(long value, Type type) {
 }
 
 static Operand var_operand(const Sym *sym) {
+    Operand operand;
     if (sym == NULL) return none_operand();
-    return make_operand(OP_VAR, sym->type, sym->slot, 0, sym->name);
+    operand = make_operand(OP_VAR, sym->type, sym->slot, 0, sym->name);
+    operand.uid = sym->uid;
+    return operand;
 }
 
 static Operand new_label(Gen *gen) {

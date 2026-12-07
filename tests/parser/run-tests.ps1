@@ -22,7 +22,7 @@ $cases = @(
 $failures = 0
 foreach ($case in $cases) {
     $inputPath = Join-Path $PSScriptRoot $case.Path
-    $output = & $Executable $inputPath 2>&1 | Out-String
+    $output = & $Executable --no-output $inputPath 2>&1 | Out-String
     $exitCode = $LASTEXITCODE
     $name = $case.Path
     $passed = $true

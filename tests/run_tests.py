@@ -78,7 +78,9 @@ def check_output(case, stdout, combined):
 
 def run_case(case):
     result = subprocess.run(
-        [str(BINARY), *extra_args(case), str(case)],
+        # --no-output keeps the default-mode files out of the test tree; the
+        # front-end checks and the stdout goldens are unchanged.
+        [str(BINARY), "--no-output", *extra_args(case), str(case)],
         cwd=str(ROOT),
         capture_output=True,
         text=True,

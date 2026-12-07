@@ -28,7 +28,7 @@ for input in $(find tests/cfg -name '*.upl' | sort); do
     */invalid/*)
         # UPL has no break or continue; the construct must be rejected, not
         # silently dropped.
-        if "$UPL" "$input" >/dev/null 2>&1; then
+        if "$UPL" --no-output "$input" >/dev/null 2>&1; then
             fail "$name: accepted an invalid program"
         else
             pass "$name"

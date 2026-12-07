@@ -21,4 +21,9 @@ int jasmin_default_jar_path(const char *argv0, char *buffer, size_t size);
    definition in src/jasmin.c. */
 void jasmin_class_name(const char *source_path, char *buffer, size_t size);
 
+/* Like `jasmin_class_name`, but the name keeps the case of the file name, so
+   `test01.upl` yields `test01`. The default command-line mode uses this so the
+   generated class can be run with `java -cp . test01`. */
+void jasmin_program_class_name(const char *source_path, char *buffer, size_t size);
+
 #endif

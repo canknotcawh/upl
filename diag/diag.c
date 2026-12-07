@@ -7,6 +7,7 @@
 #include <sys/types.h>
 
 static int counts[DIAG_KIND_COUNT];
+static DiagSink sink = NULL;
 static const char *source_path = NULL;
 static char **source_lines = NULL;
 static int source_line_count = 0;
@@ -77,8 +78,34 @@ static void echo_source_line(int line, int col) {
     fputs("^\n", stderr);
 }
 
+void diag_set_sink(DiagSink function) {
+    sink = function;
+}
+
+/* Forward the message to the sink, salvaging none of the caller's va_list so
+   the terminal copy below still works. */
+static void forward(DiagKind kind, int line, const char *code, const char *fmt, va_list args) {
+    va_list copy;
+    char *buffer;
+    int needed;
+
+    if (sink == NULL || code == NULL || kind == DIAG_WARNING) return;
+    va_copy(copy, args);
+    needed = vsnprintf(NULL, 0, fmt, copy);
+    va_end(copy);
+    if (needed < 0) return;
+    buffer = (char *)malloc((size_t)needed + 1);
+    if (buffer == NULL) return;
+    va_copy(copy, args);
+    vsnprintf(buffer, (size_t)needed + 1, fmt, copy);
+    va_end(copy);
+    sink(kind, code, line, buffer);
+    free(buffer);
+}
+
 static void report(DiagKind kind, int line, int col, const char *code, const char *fmt, va_list args) {
     if (kind != DIAG_WARNING && kind < DIAG_KIND_COUNT) ++counts[kind];
+    forward(kind, line, code, fmt, args);
 
     if (line > 0) {
         fprintf(stderr, "%s:%d:%d: ", source_path ? source_path : "<input>", line, col);

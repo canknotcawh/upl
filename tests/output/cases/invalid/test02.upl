@@ -1,0 +1,5 @@
+begin
+int x = 10;
+y = 20;
+x = true;
+end

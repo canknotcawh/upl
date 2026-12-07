@@ -9,6 +9,12 @@ typedef enum {
     DIAG_KIND_COUNT
 } DiagKind;
 
+/* Every error is also handed to this sink, in the order it is reported, so a
+   compilation log can record the same messages the terminal shows. Warnings
+   and notes are not forwarded. */
+typedef void (*DiagSink)(DiagKind kind, const char *code, int line, const char *message);
+void diag_set_sink(DiagSink sink);
+
 /* Remember the source file so diagnostics can quote the offending line. */
 void diag_set_file(const char *path);
 void diag_reset(void);

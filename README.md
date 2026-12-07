@@ -1,6 +1,6 @@
 # UPL Flex/Bison demo (C)
 
-A small compiler for the UPL language in BTL01-2026. It contains a Flex lexer, a Bison parser, C AST helpers, a scoped symbol table, a type checker, a three-address code (TAC) generator, and a Jasmin backend. It parses source, checks declarations and types, prints an AST, generates TAC, optimizes it (constant folding, constant and copy propagation, common subexpression elimination, dead code elimination, selected with `-O0`/`-O1`/`-O2` or one pass at a time), and emits JVM bytecode that runs on a plain JDK without `javac`.
+A small compiler for the UPL language in BTL01-2026 & BTL02-2026. It contains a Flex lexer, a Bison parser, C AST helpers, a scoped symbol table, a type checker, a three-address code (TAC) generator, and a Jasmin backend. It parses source, checks declarations and types, prints an AST, generates TAC, optimizes it (constant folding, constant and copy propagation, common subexpression elimination, dead code elimination, selected with `-O0`/`-O1`/`-O2` or one pass at a time), and emits JVM bytecode that runs on a plain JDK without `javac`.
 
 ## Language features in this demo
 
@@ -38,6 +38,65 @@ The build creates `upl` (or `upl.exe` under MinGW).
 
 The backend uses the tracked Jasmin 2.4 assembler at `tools/jasmin.jar`. It locates the jar beside the `upl` executable, so compilation works from another current directory. Set `UPL_JASMIN_JAR` to override its location.
 
+## Compile a file from the command line (assignment 02)
+
+With one source file and no other argument, the compiler compiles the file,
+writes its output beside the source, and exits; no interactive input is needed:
+
+```sh
+./upl test01.upl        # writes test01.tac, test01.j, test01.log and test01.class
+java -cp . test01       # runs the generated class
+```
+
+| Output | Contents |
+| --- | --- |
+| `test01.tac` | three-address code |
+| `test01.j` | Jasmin assembly |
+| `test01.log` | compilation log, UTF-8 JSON |
+| `test01.class` | Java bytecode whose class name is `test01` |
+
+The names come from the input path by replacing the extension, so
+`dir/test02.upl` produces `dir/test02.tac`, `dir/test02.j`, `dir/test02.log` and
+`dir/test02.class`. A class name cannot start with a digit, so a source file such
+as `1a.upl` gets the class name `Upl1a`. The exit status is 0 for a successful
+compilation and non-zero for a failed one. Only the `.log` is written when the
+compilation fails, and a phase that did not produce a result writes `null` in it.
+
+The `.log` file is JSON with five fields:
+
+| Field | Contents |
+| --- | --- |
+| `source` | input file name |
+| `status` | `success` or `failed` |
+| `errors` | list of `{"code": ..., "line": ..., "message": ...}` |
+| `symbols` | `{"id": "v1", "name": "x", "type": "int", "scope": "S0", "line": 2}`, or `null` when no table was built |
+| `tac` | list of four-element quadruples `[op, arg1, arg2, result]`, or `null` |
+
+Error codes are `LEX` (lexical), `SYN` (syntax), `AST` (AST construction), `SEM`
+(semantic), `TAC` (intermediate code), `JVM` (bytecode generation), `OPT`
+(optimization) and `OTH` (anything else). `line` is 1-based, or `null` when the
+position is unknown. Semantic analysis collects multiple errors, so one log lists
+them all, and a program rejected there still reports the symbol table it built:
+
+```json
+{
+  "source": "test02.upl",
+  "status": "failed",
+  "errors": [
+    {"code": "SEM", "line": 3, "message": "undeclared identifier 'y'"},
+    {"code": "SEM", "line": 4, "message": "cannot assign 'bool' to int variable 'x'"}
+  ],
+  "symbols": [
+    {"id": "v1", "name": "x", "type": "int", "scope": "S0", "line": 2}
+  ],
+  "tac": null
+}
+```
+
+`--no-output` runs the same front-end checks and prints the AST without writing
+these four files, and `-o DIR` keeps the older `ast/`, `tac/` and `jasmin/` layout
+(it also writes `DIR/<Name>.log`).
+
 ## Run examples
 
 ```sh
@@ -52,7 +111,7 @@ The backend uses the tracked Jasmin 2.4 assembler at `tools/jasmin.jar`. It loca
 ./upl examples/invalid_identifier.upl
 ```
 
-The valid examples cover declarations, operator precedence and parentheses, comparisons, nested `if/then/else`, `do/while`, `for`, comments, identifier rules, function definitions with calls and recursion. Every AST node is printed with its source position as `[line:column]`. `invalid.upl` shows syntax errors; `invalid_identifier.upl` shows the lexer rejecting an identifier with digits before a later letter. By default the program prints the AST; `--tac` prints the TAC instead, and `-o DIR` emits JVM bytecode and assembles it.
+The valid examples cover declarations, operator precedence and parentheses, comparisons, nested `if/then/else`, `do/while`, `for`, comments, identifier rules, function definitions with calls and recursion. Every AST node is printed with its source position as `[line:column]`. `invalid.upl` shows syntax errors; `invalid_identifier.upl` shows the lexer rejecting an identifier with digits before a later letter. By default the program prints the AST and writes the four assignment-02 output files beside the source; `--no-output` skips the files, `--tac` prints the TAC instead, and `-o DIR` emits JVM bytecode into `DIR` and assembles it.
 
 On Windows, use `upl.exe` in place of `./upl` if needed. The invalid example demonstrates line-numbered diagnostics.
 
@@ -86,7 +145,7 @@ Given a UPL source file, the compiler can show each intermediate form or write J
 java -cp out/jasmin Arithmetic
 ```
 
-The output root has three subdirectories: `ast/` for the AST dump, `tac/` for TAC, and `jasmin/` for `.j` and `.class` files. The class name is derived from the source filename (`arithmetic.upl` becomes `Arithmetic`). The Jasmin assembler must be available at `tools/jasmin.jar` beside `upl`, or set `UPL_JASMIN_JAR` to its path. The Java command runs the generated class; `javac` is not used.
+The output root has three subdirectories: `ast/` for the AST dump, `tac/` for TAC, and `jasmin/` for `.j` and `.class` files; the JSON compilation log `DIR/<Name>.log` is written there too. The class name is derived from the source filename (`arithmetic.upl` becomes `Arithmetic`). The Jasmin assembler must be available at `tools/jasmin.jar` beside `upl`, or set `UPL_JASMIN_JAR` to its path. The Java command runs the generated class; `javac` is not used.
 
 To inspect how optimization changes TAC or generated output, pass an optimization level before the source file:
 
@@ -100,7 +159,7 @@ To inspect how optimization changes TAC or generated output, pass an optimizatio
 ## Command line
 
 ```sh
-./upl [--dump-sym] [--tac] [--dump-cfg] [--dump-ir KIND] [--pass-stats] [-O|-O0|-O1|-O2] [--pass=NAME] [-o DIR] [--emit-j] [--help] [source.upl]
+./upl [--dump-sym] [--tac] [--dump-cfg] [--dump-ir KIND] [--pass-stats] [-O|-O0|-O1|-O2] [--pass=NAME] [-o DIR] [--emit-j] [--no-output] [--help] [source.upl]
 ```
 
 - `--dump-sym` prints the symbol table built by `semantic/`: each scope with its functions and variables, their types, JVM local slots, and declaration positions.
@@ -112,6 +171,7 @@ To inspect how optimization changes TAC or generated output, pass an optimizatio
 - `--pass=NAME` runs exactly the named passes in command-line order and overrides the level; it can be repeated up to eight times. The names are `fold-const`, `const-prop`, `copy-prop`, `cse` and `dce`; an unknown name is an error with exit status 2. Optimizations never remove `print`, a call or the division in `x / 0`, which must still throw, and `doc/OPTIMIZATION_DESIGN.md` gives the correctness argument for each pass.
 - `-o DIR` writes `DIR/ast/<Name>.ast`, `DIR/tac/<Name>.tac`, `DIR/jasmin/<Name>.j`, and assembles `DIR/jasmin/<Name>.class`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directories are created if needed.
 - `--emit-j` stops after writing the `.j` file and does not assemble it.
+- `--no-output` keeps the default output files off disk, for a check that should not write beside the source; printing and exit status are unchanged.
 
 ```sh
 ./upl --tac examples/valid.upl
@@ -171,7 +231,13 @@ sh tests/ir/run-tests.sh
 sh tests/optimization/run-tests.sh
 ```
 
-`make check` runs the seven suites in order:
+`tests/output/` checks the assignment-02 command-line contract: each case is compiled with no option but the source path, the four output files must appear beside it, the log is validated as JSON (status, error codes and lines, symbols, quadruples), the class must be named after the file, and successful cases are run with `java`:
+
+```sh
+python3 tests/output/run_tests.py
+```
+
+`make check` runs the eight suites in order:
 
 ```sh
 make check
@@ -198,7 +264,8 @@ sh tests/opt/run-tests.sh
 - `include/ir.h`, `src/ir.c`: the shared IR control-flow semantics, the TAC validator and the IR dumps (`--dump-ir`)
 - `include/pass.h`, `src/pass.c`: the pass interface, its contract checks, statistics and the level pipelines (`--pass-stats`)
 - `src/passes.c`: the five optimization passes, the pass registry and the level pipelines (`-O`, `--pass`)
-- `include/jasmin.h`, `src/jasmin.c`: Jasmin emitter and assembler call (`-o DIR`, `--emit-j`)
+- `include/jasmin.h`, `src/jasmin.c`: Jasmin emitter and assembler call (`-o DIR`, `--emit-j`), and the class naming rules
+- `include/uplog.h`, `src/uplog.c`: the JSON compilation log (`<input>.log`), its error codes and symbol/TAC serialisation
 - `examples/`: valid and invalid UPL programs
 - `samples/`: `valid` and `loops` as `.upl`, `.tac`, `.j` and `.class`
 - `doc/`: roadmap, integration contract, grammar notes, `report-tac-backend.md`, and the optimization design and results documents
@@ -208,6 +275,7 @@ sh tests/opt/run-tests.sh
 - `tests/cfg/`: DOT goldens, a `break`/`continue` guard, a DOT syntax checker and the validator harness
 - `tests/ir/`: IR validator, pass manager, statistics and dump equivalence tests
 - `tests/optimization/`: equivalence cases, before/after IR goldens and the deterministic generator
+- `tests/output/`: assignment-02 cases for the default output files and the JSON log
 - `tests/runtime/`: integer programs whose output is compared between plain and `-O` runs
 - `tests/run_tests.py`: portable regression runner used by `make test`
 

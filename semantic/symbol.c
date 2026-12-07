@@ -7,6 +7,9 @@
 #include <string.h>
 
 static Scope *g_global = NULL;
+static int next_var_uid = 0;
+static int next_func_uid = 0;
+static int next_scope_index = 0;
 
 static char *dup_name(const char *text) {
     size_t length;
@@ -32,6 +35,7 @@ Scope *scope_create(Scope *parent, const char *label) {
     Scope *scope = (Scope *)calloc(1, sizeof(*scope));
     if (scope == NULL) return NULL;
     scope->parent = parent;
+    scope->index = next_scope_index++;
     scope->depth = parent ? parent->depth + 1 : 0;
     scope->next_slot = parent ? parent->next_slot : 0;
     snprintf(scope->label, sizeof(scope->label), "%s", label ? label : "scope");
@@ -74,6 +78,7 @@ Sym *scope_define(Scope *scope, const char *name, SymKind kind, Type type, int l
         return NULL;
     }
     sym->kind = kind;
+    sym->uid = kind == SYM_FUNC ? ++next_func_uid : ++next_var_uid;
     sym->type = type;
     sym->slot = -1;
     sym->line = line;
@@ -243,6 +248,9 @@ void symbol_build(Ast *program) {
     Ast *item;
 
     symbol_reset();
+    next_var_uid = 0;
+    next_func_uid = 0;
+    next_scope_index = 0;
     g_global = scope_create(NULL, "program");
     if (program == NULL || program->kind != AST_PROGRAM) return;
 

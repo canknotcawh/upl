@@ -61,21 +61,16 @@ static void internal_error(const char *code, const char *format, ...) {
     fputc('\n', stderr);
 }
 
-/* Class name from the source file: basename without its extension, every
-   character outside [A-Za-z0-9_] dropped, first character uppercased, and
-   "UplProgram" when nothing is left. A leading digit is prefixed with "Upl",
-   because a JVM class name cannot start with one. */
-void jasmin_class_name(const char *source_path, char *buffer, size_t size) {
+/* Copy the base name without its extension, keeping only [A-Za-z0-9_] and the
+   case as written. Shared by both naming rules below. */
+static void class_identifier(const char *source_path, char *buffer, size_t size) {
     const char *base;
     const char *cursor;
     size_t used = 0;
 
     if (buffer == NULL || size == 0) return;
     buffer[0] = '\0';
-    if (source_path == NULL) {
-        snprintf(buffer, size, "UplProgram");
-        return;
-    }
+    if (source_path == NULL) return;
     base = source_path;
     for (cursor = source_path; *cursor != '\0'; ++cursor) {
         if (*cursor == '/' || *cursor == '\\') base = cursor + 1;
@@ -88,16 +83,41 @@ void jasmin_class_name(const char *source_path, char *buffer, size_t size) {
         }
     }
     buffer[used] = '\0';
-    if (used == 0) {
+}
+
+/* A JVM class name cannot start with a digit. */
+static void prefix_digit(const char *name, char *buffer, size_t size) {
+    char shifted[128];
+    snprintf(shifted, sizeof(shifted), "Upl%s", name);
+    snprintf(buffer, size, "%s", shifted);
+}
+
+/* Class name from the source file: basename without its extension, every
+   character outside [A-Za-z0-9_] dropped, first character uppercased, and
+   "UplProgram" when nothing is left. A leading digit is prefixed with "Upl",
+   because a JVM class name cannot start with one. */
+void jasmin_class_name(const char *source_path, char *buffer, size_t size) {
+    if (buffer == NULL || size == 0) return;
+    class_identifier(source_path, buffer, size);
+    if (buffer[0] == '\0') {
         snprintf(buffer, size, "UplProgram");
         return;
     }
     if (buffer[0] >= 'a' && buffer[0] <= 'z') buffer[0] = (char)(buffer[0] - 'a' + 'A');
-    if (buffer[0] >= '0' && buffer[0] <= '9') {
-        char shifted[128];
-        snprintf(shifted, sizeof(shifted), "Upl%s", buffer);
-        snprintf(buffer, size, "%s", shifted);
+    if (buffer[0] >= '0' && buffer[0] <= '9') prefix_digit(buffer, buffer, size);
+}
+
+/* The assignment-02 default: the class is named exactly after the source file
+   without its extension (`test01.upl` -> `test01`), so the generated program
+   runs as `java -cp . test01`. */
+void jasmin_program_class_name(const char *source_path, char *buffer, size_t size) {
+    if (buffer == NULL || size == 0) return;
+    class_identifier(source_path, buffer, size);
+    if (buffer[0] == '\0') {
+        snprintf(buffer, size, "UplProgram");
+        return;
     }
+    if (buffer[0] >= '0' && buffer[0] <= '9') prefix_digit(buffer, buffer, size);
 }
 
 static void instruction(FILE *out, const char *format, ...) {
@@ -248,7 +268,10 @@ int jasmin_emit_module(const StackModule *module, const char *class_name, FILE *
         internal_error("J01", "module has no method");
         return 1;
     }
-    jasmin_class_name(class_name, name, sizeof(name));
+    /* The caller already derived a class name; keep it verbatim, including its
+       case, because `test01.upl` must produce a class called `test01`. */
+    class_identifier(class_name, name, sizeof(name));
+    if (name[0] == '\0') snprintf(name, sizeof(name), "UplProgram");
 
     fprintf(out, ".class public %s\n", name);
     fputs(".super java/lang/Object\n", out);
