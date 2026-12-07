@@ -332,7 +332,7 @@ $ javap -c samples/Loops.class
 | `valid` | `samples/valid.upl` | `samples/valid.tac` | `samples/Valid.j` | `samples/Valid.class` |
 | `loops` | `samples/loops.upl` | `samples/loops.tac` | `samples/Loops.j` | `samples/Loops.class` |
 
-Tên lớp viết hoa chữ đầu theo quy tắc của `jasmin_class_name`, nên file lớp là `Valid.class`/`Loops.class`; muốn chạy thì dùng đúng tên lớp:
+Tên lớp của `samples/` do `jasmin_class_name` sinh ra khi biên dịch bằng `-o samples`: viết hoa chữ đầu, nên file lớp là `Valid.class`/`Loops.class`. Chế độ mặc định (`./upl <file>`) và `--beside` thì giữ nguyên tên file, nên `examples/valid.upl` cho lớp `valid` và chạy bằng `java -cp . valid` (xem `doc/RUN.md`). Muốn chạy bản trong `samples/`:
 
 ```text
 $ java -cp samples Valid

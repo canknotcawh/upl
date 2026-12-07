@@ -114,7 +114,7 @@ Every item below was found in Phase 0 and is backed by evidence in `doc/AUDIT_RE
 
 ## TD-12 — Generated products and the assembler jar are committed
 
-- **Issue.** `git ls-files out samples` lists `out/Valid.class`, `out/Valid.j`, `samples/Loops.class`, `samples/Loops.j`, `samples/Valid.class`, `samples/Valid.j` and `samples/loops.tac`. `git ls-files tools` lists `tools/jasmin.jar`, while `tools/README.md` says the jar “is not committed to this repository”. `.gitignore` covers only `upl`, `upl.exe`, `.tools/`, `parser.tab.c`, `parser.tab.h` and `scanner.c`.
+- **Issue.** `git ls-files out samples` lists `out/Valid.class`, `out/Valid.j`, `samples/Loops.class`, `samples/Loops.j`, `samples/Valid.class`, `samples/Valid.j` and `samples/loops.tac`. `git ls-files tools` lists `tools/jasmin.jar`, while `tools/README.md` says the jar “is not committed to this repository”. `.gitignore` now covers `upl`, `upl.exe`, `.tools/`, the generated `scanner.c` and `parser/parser.tab.*`, `/out/`, `*.class` and the `--beside` outputs under `examples/`, but the `out/` files stay tracked until they are removed from the index.
 - **Severity.** Medium (F-12).
 - **Affected modules.** `.gitignore`, `out/`, `samples/`, `tools/`.
 - **Consequences.** Binary products change on every rebuild, so the diff is noisy and reviewers cannot tell a source change from a regenerated class. The tracked jar contradicts the documented install step, so a fresh clone works while the instructions say it should not.
@@ -122,7 +122,7 @@ Every item below was found in Phase 0 and is backed by evidence in `doc/AUDIT_RE
 
 ## TD-13 — Exit statuses and the summary line conflate failures
 
-- **Issue.** `usage()` returns 2 for CLI misuse, and `emit_program` also returns 2 for an assembler failure and for an internal backend error. `diag_summary` prints `Parse failed: ...` for a check that has finished parsing, and prints every diagnostic, because there is no `--max-errors`.
+- **Issue.** `usage()` returns 2 for CLI misuse, and `emit_program_or_fail` also returns 2 for an assembler failure and for an internal backend error. `diag_summary` prints `Parse failed: ...` for a check that has finished parsing, and prints every diagnostic, because there is no `--max-errors`.
 - **Severity.** Medium (F-13).
 - **Affected modules.** `main.c`, `diag/diag.c`.
 - **Consequences.** A build script cannot tell a bad command line from a missing jar from an internal error, so it cannot report the right cause. The heading misleads users into searching for a syntax error when the program failed type checking.

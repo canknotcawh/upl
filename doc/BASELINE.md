@@ -34,7 +34,7 @@ pwsh -NoProfile -File tests/parser/run-tests.ps1 -Executable ./upl
 Additional probes used for the audit (no source changed):
 
 ```sh
-./upl -o /tmp/<dir> /tmp/<dir>/funcs.upl && java -cp /tmp/<dir> Funcs
+./upl -o /tmp/<dir> /tmp/<dir>/funcs.upl && java -cp /tmp/<dir>/jasmin Funcs
 ./upl --tac examples/functions.upl
 ./upl -O --tac examples/functions.upl
 ./upl --tac samples/valid.upl | diff -u samples/valid.tac -
@@ -99,7 +99,7 @@ Everything else passes. No other failing test is known at this commit.
 - `samples/valid.tac` and `samples/loops.tac` still match `./upl --tac`: both `diff -q` calls silent.
 - ASan + UBSan build (`-fsanitize=address,undefined`, `detect_leaks=1`), 73 inputs × 4 modes = 292 runs: 47 findings, every one in `-o` mode; the default, `--tac` and `-O --tac` modes produced no finding.
 - Leak size for `tests/opt/constants.upl` with `-o`: `64 byte(s) leaked in 2 allocation(s)`; for `tests/semantic/valid/types.upl`: `416 byte(s) leaked in 6 allocation(s)`.
-- `javap -c -p` on `out/Valid.class` (generated from `examples/valid.upl`) disassembles the class and shows the bytecode produced without `javac`.
+- `javap -c -p` on `out/jasmin/Valid.class` (generated from `examples/valid.upl` with `-o out`) disassembles the class and shows the bytecode produced without `javac`.
 
 ## 7. Reproduction instructions
 

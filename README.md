@@ -312,7 +312,7 @@ sh tests/opt/run-tests.sh
 - `include/uplog.h`, `src/uplog.c`: the JSON compilation log (`<input>.log`), its error codes and symbol/TAC serialisation
 - `examples/`: valid and invalid UPL programs
 - `samples/`: `valid` and `loops` as `.upl`, `.tac`, `.j` and `.class`
-- `doc/`: roadmap, integration contract, grammar notes, `report-tac-backend.md`, and the optimization design and results documents
+- `doc/`: roadmap, integration contract, grammar notes, `RUN.md` (how to run and where the output files go), `report-tac-backend.md`, and the optimization design and results documents
 - `tests/parser/`: accepted/rejected parser inputs and a PowerShell smoke-test script
 - `tests/codegen/`: end-to-end programs with expected output and two runners
 - `tests/opt/`: constant-folding cases with the TAC before and after `-O`
