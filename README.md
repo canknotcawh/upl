@@ -1,6 +1,31 @@
 # UPL Flex/Bison demo (C)
 
-A small compiler for the UPL language in BTL01-2026 & BTL02-2026. It contains a Flex lexer, a Bison parser, C AST helpers, a scoped symbol table, a type checker, a three-address code (TAC) generator, and a Jasmin backend. It parses source, checks declarations and types, prints an AST, generates TAC, optimizes it (constant folding, constant and copy propagation, common subexpression elimination, dead code elimination, selected with `-O0`/`-O1`/`-O2` or one pass at a time), and emits JVM bytecode that runs on a plain JDK without `javac`.
+A small compiler for the UPL language in BTL01-2026 & BTL02-2026. It contains a Flex lexer, a Bison parser, C AST helpers, a scoped symbol table, a type checker, a three-address code (TAC) generator, and a Jasmin backend. It parses source, checks declarations and types, prints an AST (`--no-output`), generates TAC, optimizes it (constant folding, constant and copy propagation, common subexpression elimination, dead code elimination, selected with `-O0`/`-O1`/`-O2` or one pass at a time), and emits JVM bytecode that runs on a plain JDK without `javac`.
+
+## How to run
+
+Everything runs from the repository root, and there is nothing to install once
+the build tools are present:
+
+```sh
+make                       # build ./upl, regenerating scanner.c and parser.tab.c
+./upl examples/valid.upl   # compile one file into out/tac, out/jasmin and out/log
+java -cp out/jasmin valid  # run the generated class (prints 4 and true)
+
+./upl --no-output examples/valid.upl  # print the AST instead, writing no file
+./upl --tac examples/valid.upl        # print the three-address code
+
+make test                  # front-end regression suite (tests/run_tests.py)
+make check                 # every suite, front-end to codegen to the output log
+make clean                 # remove ./upl, scanner.c and parser/parser.tab.*
+```
+
+A compile takes one source file, writes its output and exits on its own: status
+0 when the program compiled, non-zero when it was rejected. The output goes into
+`out/` by default, beside the source with `--beside`, or into `DIR` with
+`-o DIR`; `./upl --help` lists every option, and the sections below describe each
+layout, the log format and the test suites in full. On Windows use `upl.exe`
+wherever `./upl` appears, and run the shell suites through `pwsh`.
 
 ## Language features in this demo
 
@@ -66,6 +91,14 @@ non-zero for a failed one. Only the log is written when the compilation fails,
 and a phase that did not produce a result writes `null` in it. The default mode
 prints nothing on success; use `--no-output` to see the AST on the terminal.
 
+Pass `--beside` when the four files have to sit next to the source, which is the
+layout the assignment describes and the one that makes `java -cp .` work:
+
+```sh
+./upl --beside test01.upl   # writes test01.tac, test01.j, test01.class, test01.log
+java -cp . test01
+```
+
 The `.log` file is JSON with five fields:
 
 | Field | Contents |
@@ -101,6 +134,10 @@ them all, and a program rejected there still reports the symbol table it built:
 any file. `-o DIR` writes the same four kinds under `DIR` instead of `out` and
 additionally dumps `DIR/ast/<Name>.ast`; its class name keeps the older
 capitalised form, so `examples/valid.upl` gives `DIR/jasmin/Valid.class`.
+`--beside` is the fourth layout and only works in the batch mode: it cannot be
+combined with `-o`, `--emit-j`, `--pass-stats`, `--no-output` or an IR dump option
+(`--tac`, `--dump-cfg`, `--dump-ir`), and it writes the same four kinds without
+subdirectories, beside the input.
 
 ## Run examples
 
@@ -116,7 +153,7 @@ capitalised form, so `examples/valid.upl` gives `DIR/jasmin/Valid.class`.
 ./upl examples/invalid_identifier.upl
 ```
 
-The valid examples cover declarations, operator precedence and parentheses, comparisons, nested `if/then/else`, `do/while`, `for`, comments, identifier rules, function definitions with calls and recursion. Every AST node is printed with its source position as `[line:column]`. `invalid.upl` shows syntax errors; `invalid_identifier.upl` shows the lexer rejecting an identifier with digits before a later letter. By default the program compiles into `out/` and prints nothing; `--no-output` checks the program and prints the AST, `--tac` prints the TAC instead, and `-o DIR` emits JVM bytecode into `DIR` and assembles it.
+The valid examples cover declarations, operator precedence and parentheses, comparisons, nested `if/then/else`, `do/while`, `for`, comments, identifier rules, function definitions with calls and recursion. With `--no-output` every AST node is printed with its source position as `[line:column]`. `invalid.upl` shows syntax errors; `invalid_identifier.upl` shows the lexer rejecting an identifier with digits before a later letter. By default the program compiles into `out/` and prints nothing; `--beside` writes the four files next to the source instead, `--no-output` checks the program and prints the AST, `--tac` prints the TAC instead, and `-o DIR` emits JVM bytecode into `DIR` and assembles it.
 
 On Windows, use `upl.exe` in place of `./upl` if needed. The invalid example demonstrates line-numbered diagnostics.
 
@@ -165,7 +202,7 @@ To inspect how optimization changes TAC or generated output, pass an optimizatio
 ## Command line
 
 ```sh
-./upl [--dump-sym] [--tac] [--dump-cfg] [--dump-ir KIND] [--pass-stats] [-O|-O0|-O1|-O2] [--pass=NAME] [-o DIR] [--emit-j] [--no-output] [--help] [source.upl]
+./upl [--dump-sym] [--tac] [--dump-cfg] [--dump-ir KIND] [--pass-stats] [-O|-O0|-O1|-O2] [--pass=NAME] [-o DIR] [--emit-j] [--no-output] [--beside] [--help] [source.upl]
 ```
 
 - `--dump-sym` prints the symbol table built by `semantic/`: each scope with its functions and variables, their types, JVM local slots, and declaration positions.
@@ -177,6 +214,7 @@ To inspect how optimization changes TAC or generated output, pass an optimizatio
 - `--pass=NAME` runs exactly the named passes in command-line order and overrides the level; it can be repeated up to eight times. The names are `fold-const`, `const-prop`, `copy-prop`, `cse` and `dce`; an unknown name is an error with exit status 2. Optimizations never remove `print`, a call or the division in `x / 0`, which must still throw, and `doc/OPTIMIZATION_DESIGN.md` gives the correctness argument for each pass.
 - `-o DIR` writes `DIR/ast/<Name>.ast`, `DIR/tac/<Name>.tac`, `DIR/jasmin/<Name>.j`, assembles `DIR/jasmin/<Name>.class` and writes `DIR/log/<Name>.log`; the class name comes from the source file name, with the first character uppercased and every character outside `[A-Za-z0-9_]` dropped (`examples/valid.upl` gives `Valid`). The directories are created if needed.
 - `--emit-j` stops after writing the `.j` file and does not assemble it.
+- `--beside` writes `<name>.tac`, `<name>.j`, `<name>.class` and `<name>.log` in the directory of the input file, with no subdirectories, and prints nothing; with `./upl test01.upl` in place, `java -cp . test01` then runs the class. A source such as `1a.upl` still gets the class name `Upl1a`, and its files are named after that class. It only applies to the batch mode, and combining it with `-o`, `--emit-j`, `--pass-stats`, `--no-output` or an IR dump option is a usage error with exit status 2. `tests/output/run_tests.py` checks this layout and runs the class with `java -cp .`.
 - `--no-output` keeps the default output files off disk, for a check that should not write `out/`; printing and exit status are unchanged.
 
 ```sh
@@ -237,7 +275,7 @@ sh tests/ir/run-tests.sh
 sh tests/optimization/run-tests.sh
 ```
 
-`tests/output/` checks the assignment-02 command-line contract: each case is compiled with no option but the source path, the four output files must appear under `out/tac`, `out/jasmin` and `out/log` (and nowhere beside the source), the log is validated as JSON (status, error codes and lines, symbols, quadruples), the class must be named after the file, and successful cases are run with `java -cp out/jasmin`:
+`tests/output/` checks the assignment-02 command-line contract: each case is compiled with no option but the source path, the four output files must appear under `out/tac`, `out/jasmin` and `out/log` (and nowhere beside the source), the log is validated as JSON (status, error codes and lines, symbols, quadruples), the class must be named after the file, and successful cases are run with `java -cp out/jasmin`. One case is compiled again with `--beside`: the four files must land beside the source, `out/` must not be created, and `java -cp .` must run the class:
 
 ```sh
 python3 tests/output/run_tests.py

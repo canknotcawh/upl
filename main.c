@@ -25,14 +25,16 @@ extern FILE *yyin;
 extern int yylineno;
 extern Ast *ast_root;
 
-/* Where the default-mode outputs go, relative to the current directory. */
+/* Where the outputs of the default mode go, relative to the current directory. */
 #define DEFAULT_OUTPUT_ROOT "out"
 
 static void usage(const char *program) {
     fprintf(stderr,
-            "Usage: %s <input.upl>\n"
+            "Usage: %s <input.upl> [--beside]\n"
             "       writes out/tac/<name>.tac, out/jasmin/<name>.j,\n"
-            "       out/jasmin/<name>.class and out/log/<name>.log, then exits\n"
+            "       out/jasmin/<name>.class and out/log/<name>.log, then exits;\n"
+            "       --beside writes <name>.tac, <name>.j, <name>.class and\n"
+            "       <name>.log beside the input instead (the assignment-02 layout)\n"
             "       %s [--dump-sym] [--tac] [--dump-cfg] [--dump-ir KIND] [--pass-stats]\n"
             "          [--pass=NAME] [-O|-O0|-O1|-O2] [-o DIR] [--emit-j] [--no-output]\n"
             "          [--help] [input.upl]\n",
@@ -45,6 +47,24 @@ static void make_output_dir(const char *path) {
 #else
     mkdir(path, 0777);
 #endif
+}
+
+/* Copy the directory part of `path`, with a trailing separator, into `dir`; a
+   bare file name belongs to the current directory. */
+static void path_directory(const char *path, char *dir, size_t size) {
+    const char *slash = strrchr(path, '/');
+    const char *backslash = strrchr(path, '\\');
+    size_t length;
+
+    if (backslash != NULL && (slash == NULL || backslash > slash)) slash = backslash;
+    if (slash == NULL) {
+        snprintf(dir, size, "./");
+        return;
+    }
+    length = (size_t)(slash - path) + 1;
+    if (length >= size) length = size - 1;
+    memcpy(dir, path, length);
+    dir[length] = '\0';
 }
 
 static int write_ast_dump(const Ast *root, const char *path) {
@@ -116,44 +136,20 @@ static int emit_program_or_fail(const StackModule *code, const char *class_name,
     return 2;
 }
 
-/* Write the compilation results under `root`, one directory per kind:
-
-     <root>/ast/<Name>.ast       when `write_ast`
-     <root>/tac/<Name>.tac
-     <root>/jasmin/<Name>.j      and <Name>.class
-
-   The log is written separately, to <root>/log/<Name>.log. Returns 0 or the
-   exit status to use. */
-static int write_outputs(const char *root, const char *class_name, const Ast *ast,
-                         const TacModule *tac, StackModule *code, int *code_ready,
-                         int write_ast, int only_j, const char *jar_path) {
-    char ast_dir[1100];
-    char tac_dir[1100];
-    char jasmin_dir[1100];
-    char ast_path[1400];
-    char tac_path[1400];
-    char j_path[1400];
+/* Write the results of a successful compilation: the TAC, the AST dump when
+   `ast_path` is not empty, the Jasmin assembly and the class file. Returns 0 or
+   the exit status to use. */
+static int write_outputs(const Ast *ast, const TacModule *tac, StackModule *code, int *code_ready,
+                         const char *tac_path, const char *ast_path, const char *j_path,
+                         const char *class_dir, const char *class_name, int only_j,
+                         const char *jar_path) {
     char message[256];
     int result = 0;
 
-    snprintf(ast_dir, sizeof(ast_dir), "%s/ast", root);
-    snprintf(tac_dir, sizeof(tac_dir), "%s/tac", root);
-    snprintf(jasmin_dir, sizeof(jasmin_dir), "%s/jasmin", root);
-    snprintf(ast_path, sizeof(ast_path), "%s/%s.ast", ast_dir, class_name);
-    snprintf(tac_path, sizeof(tac_path), "%s/%s.tac", tac_dir, class_name);
-    snprintf(j_path, sizeof(j_path), "%s/%s.j", jasmin_dir, class_name);
-
-    make_output_dir(root);
-    make_output_dir(tac_dir);
-    make_output_dir(jasmin_dir);
-
-    if (write_ast) {
-        make_output_dir(ast_dir);
-        if (!write_ast_dump(ast, ast_path)) {
-            fprintf(stderr, "upl: error: cannot write '%s'\n", ast_path);
-            uplog_add_errorf("OTH", 0, "cannot write '%s'", ast_path);
-            result = 2;
-        }
+    if (ast_path[0] != '\0' && !write_ast_dump(ast, ast_path)) {
+        fprintf(stderr, "upl: error: cannot write '%s'\n", ast_path);
+        uplog_add_errorf("OTH", 0, "cannot write '%s'", ast_path);
+        result = 2;
     }
     if (result == 0 && !write_tac_dump(tac, tac_path)) {
         fprintf(stderr, "upl: error: cannot write '%s'\n", tac_path);
@@ -172,7 +168,7 @@ static int write_outputs(const char *root, const char *class_name, const Ast *as
     }
 
     if (result == 0) {
-        result = emit_program_or_fail(code, class_name, j_path, jasmin_dir, only_j, jar_path);
+        result = emit_program_or_fail(code, class_name, j_path, class_dir, only_j, jar_path);
     }
     return result;
 }
@@ -202,10 +198,16 @@ int main(int argc, char **argv) {
     int level = -1;
     int only_j = 0;
     int no_output = 0;
+    int beside = 0;
     int default_mode = 0;
+    int writes_files = 0;
     const char *results_root = NULL;
     char class_name[256];
     char log_path[1400];
+    char ast_path[1400];
+    char tac_path[1400];
+    char j_path[1400];
+    char class_dir[1400];
     const char *pass_names[8];
     int pass_name_count = 0;
     TacModule *tac = NULL;
@@ -218,6 +220,10 @@ int main(int argc, char **argv) {
     memset(&code, 0, sizeof(code));
     class_name[0] = '\0';
     log_path[0] = '\0';
+    ast_path[0] = '\0';
+    tac_path[0] = '\0';
+    j_path[0] = '\0';
+    class_dir[0] = '\0';
 
     for (i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--dump-sym") == 0) {
@@ -269,6 +275,8 @@ int main(int argc, char **argv) {
             only_j = 1;
         } else if (strcmp(argv[i], "--no-output") == 0) {
             no_output = 1;
+        } else if (strcmp(argv[i], "--beside") == 0) {
+            beside = 1;
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             usage(argv[0]);
             return 0;
@@ -289,33 +297,69 @@ int main(int argc, char **argv) {
     }
 
     /* `<compiler> <input.upl>` alone is the assignment-02 batch mode: the output
-       files are written under out/ in the current directory. Any option that
-       selects an output form keeps the old behaviour, and --no-output disables
-       the files while still checking the program. */
+       files are written under out/ in the current directory, or beside the input
+       when --beside asks for that layout. Any option that selects an output form
+       keeps the old behaviour, and --no-output disables the files while still
+       checking the program. */
     default_mode = path != NULL && out_dir == NULL && dump_kind < 0 && !only_j && !pass_stats &&
                    !no_output;
+    if (beside && !default_mode) {
+        /* --beside chooses a layout for the batch mode, so it has to stand alone. */
+        usage(argv[0]);
+        return 2;
+    }
     if (default_mode) {
-        results_root = DEFAULT_OUTPUT_ROOT;
+        writes_files = 1;
+        if (!beside) results_root = DEFAULT_OUTPUT_ROOT;
     } else if (out_dir != NULL) {
         results_root = output_root;
+        writes_files = 1;
     }
 
     uplog_reset();
-    if (path != NULL && results_root != NULL) {
-        char log_dir[1100];
-
+    if (path != NULL && writes_files) {
         /* The class name decides the output file names, and it differs between
-           the two modes: the default mode keeps the source file name as written,
-           while -o DIR keeps the older capitalised form. */
-        if (default_mode) {
-            jasmin_program_class_name(path, class_name, sizeof(class_name));
-        } else {
+           the modes: the batch modes keep the source file name as written, while
+           -o DIR keeps the older capitalised form. */
+        if (out_dir != NULL) {
             jasmin_class_name(path, class_name, sizeof(class_name));
+        } else {
+            jasmin_program_class_name(path, class_name, sizeof(class_name));
         }
-        snprintf(log_dir, sizeof(log_dir), "%s/log", results_root);
-        snprintf(log_path, sizeof(log_path), "%s/%s.log", log_dir, class_name);
-        make_output_dir(results_root);
-        make_output_dir(log_dir);
+
+        if (beside) {
+            char source_dir[1024];
+
+            path_directory(path, source_dir, sizeof(source_dir));
+            snprintf(log_path, sizeof(log_path), "%s%s.log", source_dir, class_name);
+            snprintf(tac_path, sizeof(tac_path), "%s%s.tac", source_dir, class_name);
+            snprintf(j_path, sizeof(j_path), "%s%s.j", source_dir, class_name);
+            snprintf(class_dir, sizeof(class_dir), "%s", source_dir);
+        } else {
+            char log_dir[1024];
+            char tac_dir[1024];
+            char jasmin_dir[1024];
+
+            snprintf(log_dir, sizeof(log_dir), "%s/log", results_root);
+            snprintf(tac_dir, sizeof(tac_dir), "%s/tac", results_root);
+            snprintf(jasmin_dir, sizeof(jasmin_dir), "%s/jasmin", results_root);
+            snprintf(log_path, sizeof(log_path), "%s/%s.log", log_dir, class_name);
+            snprintf(tac_path, sizeof(tac_path), "%s/%s.tac", tac_dir, class_name);
+            snprintf(j_path, sizeof(j_path), "%s/%s.j", jasmin_dir, class_name);
+            snprintf(class_dir, sizeof(class_dir), "%s", jasmin_dir);
+            make_output_dir(results_root);
+            make_output_dir(log_dir);
+            make_output_dir(tac_dir);
+            make_output_dir(jasmin_dir);
+            if (out_dir != NULL) {
+                /* -o DIR additionally dumps the AST. */
+                char ast_dir[1024];
+
+                snprintf(ast_dir, sizeof(ast_dir), "%s/ast", results_root);
+                snprintf(ast_path, sizeof(ast_path), "%s/%s.ast", ast_dir, class_name);
+                make_output_dir(ast_dir);
+            }
+        }
     }
     if (path != NULL) {
         uplog_set_source(path);
@@ -358,7 +402,7 @@ int main(int argc, char **argv) {
     /* Invalid IR is rejected before a pass, a dump or the backend sees it. */
     result = 0;
     if (tac == NULL) {
-        if (dump_kind >= 0 || results_root != NULL) {
+        if (dump_kind >= 0 || writes_files) {
             fprintf(stderr, "upl: internal error [C02]: cannot generate the TAC\n");
             uplog_add_error("TAC", 0, "cannot generate the three-address code");
             result = 2;
@@ -433,7 +477,7 @@ int main(int argc, char **argv) {
         return result;
     }
 
-    if (dump_kind < 0 && results_root == NULL) {
+    if (dump_kind < 0 && !writes_files) {
         puts("Parse successful. AST:");
         ast_print(ast_root, 0);
     }
@@ -475,7 +519,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (result == 0 && results_root != NULL) {
+    if (result == 0 && writes_files) {
         const char *jar = resolve_jar(argv[0], default_jar, sizeof(default_jar));
 
         if (jar == NULL) {
@@ -484,8 +528,8 @@ int main(int argc, char **argv) {
             uplog_add_error("JVM", 0, "cannot locate tools/jasmin.jar; set UPL_JASMIN_JAR");
             result = 2;
         } else {
-            result = write_outputs(results_root, class_name, ast_root, tac, &code, &code_ready,
-                                   out_dir != NULL, only_j, jar);
+            result = write_outputs(ast_root, tac, &code, &code_ready, tac_path, ast_path, j_path,
+                                   class_dir, class_name, only_j, jar);
         }
     }
 

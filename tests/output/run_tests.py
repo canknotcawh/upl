@@ -7,6 +7,9 @@ its output under ``out/`` in the current directory: ``out/tac``, ``out/jasmin``
 and ``out/log``. The log is parsed as JSON and checked field by field, and a
 successful case is assembled and run with ``java -cp out/jasmin <name>``.
 
+One case is also compiled with ``--beside``, which must put the four files next
+to the source so that ``java -cp . <name>`` runs the class.
+
 Usage:
     python3 tests/output/run_tests.py
 """
@@ -23,9 +26,9 @@ BINARY = ROOT / ("upl.exe" if sys.platform.startswith("win") else "upl")
 CASES = Path(__file__).resolve().parent / "cases"
 
 
-def compile_case(directory, name):
+def compile_case(directory, name, options=()):
     return subprocess.run(
-        [str(BINARY), str(directory / (name + ".upl"))],
+        [str(BINARY), *options, str(directory / (name + ".upl"))],
         cwd=str(directory),
         capture_output=True,
         text=True,
@@ -51,13 +54,14 @@ def read_log(directory, name):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def run_class(directory, name):
+def java_output(directory, name, class_path):
     """Run the generated class; None when this machine has no java."""
     java = shutil.which("java")
     if java is None:
         return None
     result = subprocess.run(
-        [java, "-cp", str(directory / "out" / "jasmin"), name],
+        [java, "-cp", class_path, name],
+        cwd=str(directory),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -120,9 +124,35 @@ def check_test01(directory, name):
     expect(problems, f".class public {name}" in assembly,
            f"{name}.j does not declare the class {name}")
 
-    output = run_class(directory, name)
+    output = java_output(directory, name, str(directory / "out" / "jasmin"))
     if output is not None:
         expect(problems, output == ("5", ""), f"running {name} gave {output!r}, expected '5'")
+    return problems
+
+
+def check_beside(directory, name):
+    """`--beside` writes the four files next to the source, as the assignment asks."""
+    problems = []
+    result = compile_case(directory, name, ["--beside"])
+    expect(problems, result.returncode == 0,
+           f"--beside exited {result.returncode}, expected 0")
+
+    for suffix in (".tac", ".j", ".class", ".log"):
+        path = directory / (name + suffix)
+        if not path.is_file():
+            problems.append(f"--beside did not write {path.name} beside the source")
+    expect(problems, not (directory / "out").exists(), "--beside must not create out/")
+
+    log_path = directory / (name + ".log")
+    if log_path.is_file():
+        log = json.loads(log_path.read_text(encoding="utf-8"))
+        expect(problems, log.get("status") == "success",
+               f"--beside log status is {log.get('status')!r}")
+
+    output = java_output(directory, name, ".")
+    if output is not None:
+        expect(problems, output == ("5", ""),
+               f"`java -cp . {name}` gave {output!r}, expected '5'")
     return problems
 
 
@@ -153,7 +183,7 @@ def check_functions(directory, name):
     expect(problems, bool(calls) and calls[0][1] == "twice", f"CALL quads {calls!r}")
     expect(problems, all(len(quad) == 4 for quad in tac), "every quad must have four elements")
 
-    output = run_class(directory, name)
+    output = java_output(directory, name, str(directory / "out" / "jasmin"))
     if output is not None:
         expect(problems, output == ("42", ""), f"running {name} gave {output!r}, expected '42'")
     return problems
@@ -220,21 +250,23 @@ def main():
         print(f"error: {BINARY.name} not found; run `make` first", file=sys.stderr)
         return 2
 
+    # (label, case under cases/, check)
     checks = [
-        ("test01", check_test01),
-        ("functions", check_functions),
-        ("invalid/test02", check_semantic),
-        ("invalid/syntax", check_syntax),
-        ("invalid/lexical", check_lexical),
+        ("test01", "test01", check_test01),
+        ("test01 --beside", "test01", check_beside),
+        ("functions", "functions", check_functions),
+        ("invalid/test02", "invalid/test02", check_semantic),
+        ("invalid/syntax", "invalid/syntax", check_syntax),
+        ("invalid/lexical", "invalid/lexical", check_lexical),
     ]
 
     failures = 0
     temp = Path(tempfile.mkdtemp(prefix="upl-output-"))
     try:
-        for relative, check in checks:
-            directory = temp / relative.replace("/", "-")
+        for label, case, check in checks:
+            directory = temp / label.replace("/", "-").replace(" ", "-")
             directory.mkdir(parents=True, exist_ok=True)
-            source = CASES / (relative + ".upl")
+            source = CASES / (case + ".upl")
             shutil.copyfile(source, directory / source.name)
             try:
                 problems = check(directory, source.stem)
@@ -242,11 +274,11 @@ def main():
                 problems = [str(error)]
             if problems:
                 failures += 1
-                print(f"FAIL {relative}")
+                print(f"FAIL {label}")
                 for problem in problems:
                     print(f"     {problem}")
             else:
-                print(f"ok   {relative}")
+                print(f"ok   {label}")
     finally:
         shutil.rmtree(temp, ignore_errors=True)
 
