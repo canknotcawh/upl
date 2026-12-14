@@ -1,0 +1,958 @@
+============================================================
+A. LEXICAL ERRORS
+============================================================
+
+LEX-01 — Unexpected character (L01)
+Expected: lexical error L01.
+begin
+    int x = 1;
+    @
+end
+
+LEX-02 — Another unexpected character (L01)
+Expected: lexical error L01.
+begin
+    int x = 1;
+    print(x # 2);
+end
+
+LEX-03 — Identifier contains digits before later letters (L02)
+Expected: lexical error L02.
+begin
+    int abc12def = 1;
+end
+
+LEX-04 — Identifier contains digit in the middle (L02)
+Expected: lexical error L02.
+begin
+    int room7A = 1;
+end
+
+LEX-05 — Unterminated block comment (L04)
+Expected: lexical error L04.
+begin
+    int x = 1;
+    /* comment never closes
+end
+
+LEX-06 — Integer literal exceeds supported range (L03)
+Expected: lexical error L03 when the literal exceeds LONG_MAX supported
+by the host C runtime.
+begin
+    int x = 999999999999999999999999999999999999999999999999999999;
+end
+
+LEX-07 — Multiple lexical errors in one source
+Expected: more than one lexical diagnostic may be reported.
+begin
+    int x = 1;
+    @
+    #
+    int abc12def = 3;
+end
+
+LEX-08 — Valid identifier boundary control
+Expected: should NOT produce L02. Identifiers may contain letters and
+optional trailing digits, but no later letters after digits.
+begin
+    int abc = 1;
+    int abc123 = 2;
+    print(abc + abc123);
+end
+
+LEX-09 — Valid comments control
+Expected: comments are ignored; no lexical error.
+begin
+    // single-line comment
+    int x = 1;
+    /* block
+       comment */
+    print(x);
+end
+
+
+============================================================
+B. SYNTAX ERRORS
+============================================================
+
+SYN-01 — Missing program opening keyword
+Expected: syntax error (S*).
+int x = 1;
+end
+
+SYN-02 — Missing program closing keyword
+Expected: syntax error (S*).
+begin
+    int x = 1;
+
+SYN-03 — Missing semicolon after declaration
+Expected: syntax error (S*).
+begin
+    int x = 1
+    print(x);
+end
+
+SYN-04 — Missing semicolon after assignment
+Expected: syntax error (S*).
+begin
+    int x = 1;
+    x = 2
+    print(x);
+end
+
+SYN-05 — Missing semicolon after print
+Expected: syntax error (S*).
+begin
+    print(10)
+end
+
+SYN-06 — Missing closing parenthesis
+Expected: syntax error (S*).
+begin
+    print(1 + 2;
+end
+
+SYN-07 — Missing opening parenthesis in if
+Expected: syntax error (S*).
+begin
+    if x > 0) then {
+        print(x);
+    }
+end
+
+SYN-08 — Missing then keyword
+Expected: syntax error (S*).
+begin
+    if (x > 0) {
+        print(x);
+    }
+end
+
+SYN-09 — Missing braces around if body
+Expected: syntax error (S*); grammar requires a block after then.
+begin
+    int x = 1;
+    if (x > 0) then
+        print(x);
+end
+
+SYN-10 — Missing closing brace
+Expected: syntax error (S*).
+begin
+    if (true) then {
+        print(1);
+end
+
+SYN-11 — Invalid else placement
+Expected: syntax error (S*).
+begin
+    if (true) then {
+        print(1);
+    }
+    else
+    print(0);
+end
+
+SYN-12 — Incomplete arithmetic expression
+Expected: syntax error (S*).
+begin
+    int x = 1 + ;
+end
+
+SYN-13 — Adjacent operands without operator
+Expected: syntax error (S*).
+begin
+    int x = 1 2;
+end
+
+SYN-14 — Missing do-while semicolon
+Expected: syntax error (S*).
+begin
+    do {
+        print(1);
+    } while (false)
+end
+
+SYN-15 — Missing for separators
+Expected: syntax error (S*).
+begin
+    for (int i = 0 i < 3; i = i + 1) {
+        print(i);
+    }
+end
+
+SYN-16 — Invalid for update syntax
+Expected: syntax error (S*); update grammar is assignment-shaped.
+begin
+    for (int i = 0; i < 3; i++) {
+        print(i);
+    }
+end
+
+SYN-17 — Return without expression
+Expected: syntax error (S*); grammar requires RETURN expression ';'.
+begin
+    int f() {
+        return;
+    }
+end
+
+SYN-18 — Function declaration missing parameter separator
+Expected: syntax error (S*).
+begin
+    int add(int a int b) {
+        return a + b;
+    }
+end
+
+SYN-19 — Function declaration missing body
+Expected: syntax error (S*); function grammar requires a block.
+begin
+    int f();
+end
+
+SYN-20 — Invalid standalone expression statement
+Expected: syntax error (S*); expression statements are not in the grammar.
+begin
+    1 + 2;
+end
+
+SYN-21 — Multiple syntax errors / parser recovery
+Expected: syntax diagnostics; parser attempts recovery at semicolons.
+begin
+    int x = ;
+    print(1 + );
+    int y = 2
+    print(y);
+end
+
+
+============================================================
+C. SEMANTIC ERRORS
+============================================================
+
+SEM-01 — Use of undeclared variable
+Expected: semantic error for undeclared identifier.
+begin
+    print(missing);
+end
+
+SEM-02 — Assignment to undeclared variable
+Expected: semantic error for undeclared identifier.
+begin
+    x = 10;
+end
+
+SEM-03 — Redeclaration in the same scope (E02)
+Expected: E02 redeclaration of the same name in one scope.
+begin
+    int x = 1;
+    int x = 2;
+end
+
+SEM-04 — Parameter and local variable redeclared in same function scope
+Expected: E02.
+begin
+    int f(int x) {
+        int x = 2;
+        return x;
+    }
+end
+
+SEM-05 — Shadowing in nested scope (W01, warning control)
+Expected: W01 warning, not necessarily a hard error.
+begin
+    int x = 1;
+    {
+        int x = 2;
+        print(x);
+    }
+    print(x);
+end
+
+SEM-06 — Assign bool to int
+Expected: semantic type mismatch (assignment/type diagnostic).
+begin
+    int x = 1;
+    x = true;
+end
+
+SEM-07 — Assign int to bool
+Expected: semantic type mismatch.
+begin
+    bool flag = true;
+    flag = 10;
+end
+
+SEM-08 — Initialize int with bool
+Expected: semantic type mismatch.
+begin
+    int x = true;
+end
+
+SEM-09 — Initialize bool with int
+Expected: semantic type mismatch.
+begin
+    bool x = 1;
+end
+
+SEM-10 — Non-bool if condition
+Expected: semantic error for condition type.
+begin
+    int x = 10;
+    if (x) then {
+        print(x);
+    }
+end
+
+SEM-11 — Non-bool do-while condition
+Expected: semantic error for condition type.
+begin
+    int x = 1;
+    do {
+        x = x + 1;
+    } while (x);
+end
+
+SEM-12 — Non-bool for condition
+Expected: semantic error for condition type.
+begin
+    for (int i = 0; i; i = i + 1) {
+        print(i);
+    }
+end
+
+SEM-13 — Arithmetic with bool operand
+Expected: semantic type error.
+begin
+    bool flag = true;
+    int x = flag + 1;
+end
+
+SEM-14 — Comparison with incompatible types
+Expected: semantic type error.
+begin
+    int x = 1;
+    bool flag = true;
+    print(x < flag);
+end
+
+SEM-15 — Logical AND with non-bool operand
+Expected: semantic type error.
+begin
+    int x = 1;
+    bool result = x && true;
+end
+
+SEM-16 — Logical OR with non-bool operand
+Expected: semantic type error.
+begin
+    int x = 1;
+    bool result = false || x;
+end
+
+SEM-17 — Logical NOT with int operand
+Expected: semantic type error.
+begin
+    int x = 1;
+    bool result = !x;
+end
+
+SEM-18 — Call an undeclared function
+Expected: semantic error for unknown function.
+begin
+    print(unknownFunction(1));
+end
+
+SEM-19 — Wrong number of function arguments (E06 family)
+Expected: argument-count diagnostic.
+begin
+    int add(int a, int b) {
+        return a + b;
+    }
+    print(add(1));
+end
+
+SEM-20 — Too many function arguments (E06 family)
+Expected: argument-count diagnostic.
+begin
+    int add(int a, int b) {
+        return a + b;
+    }
+    print(add(1, 2, 3));
+end
+
+SEM-21 — Wrong argument type (E07 family)
+Expected: argument-type diagnostic.
+begin
+    int add(int a, int b) {
+        return a + b;
+    }
+    print(add(true, 2));
+end
+
+SEM-22 — Return type mismatch
+Expected: semantic return-type diagnostic.
+begin
+    int f() {
+        return true;
+    }
+    print(f());
+end
+
+SEM-23 — Missing return in non-void function (E09 family)
+Expected: return-path / missing-return diagnostic.
+begin
+    int f(int x) {
+        if (x > 0) then {
+            return x;
+        }
+    }
+    print(f(1));
+end
+
+SEM-24 — Return expression missing for a value-returning function
+Expected: syntax error because RETURN requires an expression.
+begin
+    int f() {
+        return;
+    }
+end
+
+SEM-25 — Read variable before initialization (E13)
+Expected: E13.
+begin
+    int x;
+    print(x);
+end
+
+SEM-26 — Use uninitialized variable in expression (E13)
+Expected: E13.
+begin
+    int x;
+    int y = x + 1;
+    print(y);
+end
+
+SEM-27 — Use uninitialized variable in condition (E13)
+Expected: E13.
+begin
+    bool flag;
+    if (flag) then {
+        print(1);
+    }
+end
+
+SEM-28 — Assignment does initialize variable (control)
+Expected: no E13.
+begin
+    int x;
+    x = 10;
+    print(x);
+end
+
+SEM-29 — Parameter is initialized on function entry (control)
+Expected: no E13 for parameter.
+begin
+    int f(int x) {
+        return x + 1;
+    }
+    print(f(2));
+end
+
+SEM-30 — Variable assigned only in if without else
+Expected: E13 when read after if, because the branch may not execute.
+begin
+    int x;
+    if (true) then {
+        x = 10;
+    }
+    print(x);
+end
+
+SEM-31 — Variable assigned in both if-else branches
+Expected: no E13 after the if-else.
+begin
+    int x;
+    if (true) then {
+        x = 10;
+    } else {
+        x = 20;
+    }
+    print(x);
+end
+
+SEM-32 — Variable assigned in only one if-else branch
+Expected: E13 after the if-else.
+begin
+    int x;
+    if (true) then {
+        x = 10;
+    } else {
+        print(0);
+    }
+    print(x);
+end
+
+SEM-33 — do-while body initializes variable before condition
+Expected: no E13 for the body assignment and condition read.
+begin
+    int x;
+    do {
+        x = 1;
+    } while (x > 0);
+    print(x);
+end
+
+SEM-34 — for loop may execute zero times
+Expected: a variable assigned only in the loop body is not definitely
+initialized after the loop.
+begin
+    int x;
+    for (int i = 0; i < 1; i = i + 1) {
+        x = 10;
+    }
+    print(x);
+end
+
+SEM-35 — Function return-path control: both branches return
+Expected: no missing-return error.
+begin
+    int absValue(int x) {
+        if (x >= 0) then {
+            return x;
+        } else {
+            return 0 - x;
+        }
+    }
+    print(absValue(3));
+end
+
+SEM-36 — Duplicate function name
+Expected: redeclaration diagnostic in the global scope.
+begin
+    int f() {
+        return 1;
+    }
+    int f() {
+        return 2;
+    }
+end
+
+SEM-37 — Function name used as an ordinary variable
+Expected: semantic diagnostic; verify the actual symbol-kind checks.
+begin
+    int f() {
+        return 1;
+    }
+    f = 3;
+end
+
+SEM-38 — Function call with bool where int expected
+Expected: argument-type diagnostic.
+begin
+    int square(int x) {
+        return x * x;
+    }
+    print(square(false));
+end
+
+SEM-39 — Function call with int where bool expected
+Expected: argument-type diagnostic.
+begin
+    bool negate(bool x) {
+        return !x;
+    }
+    print(negate(1));
+end
+
+SEM-40 — Integer literal at supported upper boundary (control)
+Expected: lexical acceptance if value is within host LONG_MAX; semantic
+type/range rules may impose an additional 32-bit limit.
+begin
+    int x = 2147483647;
+    print(x);
+end
+
+SEM-41 — Integer literal outside signed 32-bit range
+Expected: semantic integer-range diagnostic if the value is lexically
+accepted by the host long parser.
+begin
+    int x = 2147483648;
+end
+
+SEM-42 — Integer literal below supported signed 32-bit range
+Expected: semantic integer-range diagnostic if accepted by lexer.
+begin
+    int x = 999999999999999999999999999999999999;
+end
+
+
+============================================================
+D. WARNING TESTS
+============================================================
+
+WARN-01 — Shadowing warning (W01)
+Expected: warning W01; inner x shadows outer x.
+begin
+    int x = 1;
+    {
+        int x = 2;
+        print(x);
+    }
+end
+
+WARN-02 — Unreachable statement after return (W03)
+Expected: warning W03.
+begin
+    int f() {
+        return 1;
+        print(2);
+    }
+    print(f());
+end
+
+WARN-03 — Unreachable statement after if-else whose branches return
+Expected: warning W03 for statement after the if-else.
+begin
+    int f(bool flag) {
+        if (flag) then {
+            return 1;
+        } else {
+            return 2;
+        }
+        print(3);
+    }
+    print(f(true));
+end
+
+WARN-04 — Nested shadowing
+Expected: W01 for inner declaration(s).
+begin
+    int value = 1;
+    {
+        int value = 2;
+        {
+            int value = 3;
+            print(value);
+        }
+    }
+end
+
+
+============================================================
+E. RUNTIME ERROR / EDGE CASE TESTS
+============================================================
+
+RUN-01 — Integer division by zero
+Expected: compilation may succeed; executing the generated class should
+throw an arithmetic exception.
+begin
+    int x = 10;
+    int y = 0;
+    print(x / y);
+end
+
+RUN-02 — Integer remainder by zero
+Expected: compilation may succeed; runtime arithmetic exception.
+begin
+    int x = 10;
+    int y = 0;
+    print(x % y);
+end
+
+RUN-03 — Signed 32-bit overflow addition
+Expected: test runtime behavior and confirm it is consistent with the
+compiler's documented JVM integer semantics.
+begin
+    int x = 2147483647;
+    print(x + 1);
+end
+
+RUN-04 — Negative integer division
+Expected: verify truncation/sign behavior against JVM integer division.
+begin
+    int x = 0 - 7;
+    print(x / 2);
+end
+
+RUN-05 — Negative remainder
+Expected: verify remainder sign behavior against JVM.
+begin
+    int x = 0 - 7;
+    print(x % 2);
+end
+
+RUN-06 — Short-circuit AND prevents division by zero
+Expected: no division-by-zero exception if the right side is skipped.
+begin
+    bool result = false && (1 / 0 > 0);
+    print(result);
+end
+
+RUN-07 — Short-circuit OR prevents division by zero
+Expected: no division-by-zero exception if the right side is skipped.
+begin
+    bool result = true || (1 / 0 > 0);
+    print(result);
+end
+
+RUN-08 — Nested loops and conditionals
+Expected: successful compile and execution; use to detect control-flow
+or label-generation regressions.
+begin
+    int i = 0;
+    for (int j = 0; j < 3; j = j + 1) {
+        do {
+            i = i + 1;
+        } while (i < 2);
+        if (j > 0) then {
+            print(i);
+        } else {
+            print(j);
+        }
+    }
+end
+
+RUN-09 — Recursive function
+Expected: successful compile and execution if recursion is supported.
+begin
+    int sum(int n) {
+        if (n <= 0) then {
+            return 0;
+        } else {
+            return n + sum(n - 1);
+        }
+    }
+    print(sum(4));
+end
+
+RUN-10 — Empty program body
+Expected: accepted by grammar; verify compiler and backend handle no
+top-level statements.
+begin
+end
+
+
+============================================================
+F. OPTIMIZATION REGRESSION / ERROR-PRESERVATION TESTS
+============================================================
+
+OPT-01 — Constant folding control
+Expected: output must be identical under -O0, -O1, and -O2.
+begin
+    int x = 2 + 3 * 4;
+    print(x);
+end
+
+OPT-02 — Constant propagation control
+Expected: output must be identical with and without optimization.
+begin
+    int a = 10;
+    int b = a;
+    print(b);
+end
+
+OPT-03 — Common subexpression elimination control
+Expected: output must be identical with and without optimization.
+begin
+    int a = 2;
+    int b = 3;
+    int x = a + b;
+    int y = a + b;
+    print(x + y);
+end
+
+OPT-04 — Dead code elimination must preserve observable print
+Expected: both print statements remain observable; output identical.
+begin
+    int x = 1;
+    x = 2;
+    print(x);
+end
+
+OPT-05 — Optimizer must not erase division by zero
+Expected: optimized execution must still throw the same arithmetic
+exception; optimizer must not remove x / 0.
+begin
+    int x = 10 / 0;
+    print(x);
+end
+
+OPT-06 — Boolean temporary assigned on multiple paths
+Expected: same result with -O0, -O1, -O2.
+begin
+    bool x = true;
+    bool y = false;
+    bool z = x && y;
+    print(z);
+end
+
+OPT-07 — Optimization pass name typo
+Expected: command-line error / non-zero status.
+Command:
+    ./upl --pass=not-a-real-pass examples/valid.upl
+
+OPT-08 — Repeat deterministic optimization stats
+Expected: two identical runs should print identical pass statistics.
+Commands:
+    ./upl -O2 --pass-stats examples/arithmetic.upl
+    ./upl -O2 --pass-stats examples/arithmetic.upl
+
+
+============================================================
+G. COMMAND-LINE / OUTPUT / BACKEND TESTS
+============================================================
+
+CLI-01 — Missing source file argument
+Command:
+    ./upl
+Expected: usage/help or command-line error; non-zero status if required.
+
+CLI-02 — Nonexistent source file
+Command:
+    ./upl does-not-exist.upl
+Expected: file-open error; non-zero status.
+
+CLI-03 — Unknown command-line option
+Command:
+    ./upl --this-option-does-not-exist examples/valid.upl
+Expected: command-line error; non-zero status.
+
+CLI-04 — Conflicting --beside and -o
+Command:
+    ./upl --beside -o out examples/valid.upl
+Expected: usage error; non-zero status.
+
+CLI-05 — Conflicting --beside and --no-output
+Command:
+    ./upl --beside --no-output examples/valid.upl
+Expected: usage error; non-zero status.
+
+CLI-06 — Unknown optimization pass
+Command:
+    ./upl --pass=unknown examples/valid.upl
+Expected: usage/option error; non-zero status.
+
+CLI-07 — AST output mode
+Command:
+    ./upl --no-output examples/valid.upl
+Expected: AST printed with source locations; no normal output files.
+
+CLI-08 — TAC output mode
+Command:
+    ./upl --tac examples/valid.upl
+Expected: TAC printed; compilation succeeds.
+
+CLI-09 — CFG output mode
+Command:
+    ./upl --dump-cfg examples/valid.upl
+Expected: CFG DOT output; compilation succeeds.
+
+CLI-10 — Stack IR dump rejection
+Command:
+    ./upl --dump-ir stack examples/arithmetic.upl
+Expected: according to README, stack dump is refused; non-zero status.
+
+CLI-11 — Jasmin-only emission
+Command:
+    ./upl --emit-j -o out examples/valid.upl
+Expected: .j emitted; class assembly is not performed.
+
+CLI-12 — Full backend compilation
+Command:
+    ./upl -o out examples/valid.upl
+Expected: AST, TAC, Jasmin, class, and log artifacts created.
+
+CLI-13 — Run generated class
+Commands:
+    ./upl -o out examples/valid.upl
+    java -cp out/jasmin Valid
+Expected: class runs and prints expected output.
+
+CLI-14 — Missing/corrupt Jasmin assembler
+Setup: temporarily point UPL_JASMIN_JAR to a nonexistent or invalid JAR.
+Command:
+    UPL_JASMIN_JAR=/tmp/no-such-jasmin.jar ./upl -o out examples/valid.upl
+Expected: backend/assembler failure; log should classify the failure.
+
+CLI-15 — Output directory creation
+Command:
+    ./upl -o /tmp/upl-test-output examples/valid.upl
+Expected: required output subdirectories are created automatically.
+
+CLI-16 — Compile source from another working directory
+Expected: Jasmin JAR is located relative to executable or configured path,
+not accidentally relative to the current working directory.
+
+
+============================================================
+H. LANGUAGE FEATURES THAT SHOULD BE REJECTED / NOT SUPPORTED
+============================================================
+
+These are negative feature tests. They should be rejected by the lexer,
+parser, or semantic checker rather than silently accepted.
+
+UNSUP-01 — break statement
+begin
+    for (int i = 0; i < 3; i = i + 1) {
+        break;
+    }
+end
+
+UNSUP-02 — continue statement
+begin
+    for (int i = 0; i < 3; i = i + 1) {
+        continue;
+    }
+end
+
+UNSUP-03 — float type
+begin
+    float x = 1;
+end
+
+UNSUP-04 — string literal
+begin
+    print("hello");
+end
+
+UNSUP-05 — array declaration
+begin
+    int values[10];
+end
+
+UNSUP-06 — compound assignment
+begin
+    int x = 1;
+    x += 2;
+end
+
+UNSUP-07 — increment operator
+begin
+    int x = 1;
+    x++;
+end
+
+UNSUP-08 — while loop without do
+begin
+    int x = 0;
+    while (x < 3) {
+        x = x + 1;
+    }
+end
+
+UNSUP-09 — expression statement
+begin
+    1 + 2;
+end
+
+UNSUP-10 — nested function definition
+begin
+    int outer() {
+        int inner() {
+            return 1;
+        }
+        return inner();
+    }
+end
